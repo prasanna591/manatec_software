@@ -476,6 +476,7 @@ export interface VisitCreateBody {
   purpose?: string;
   requirement?: string;
   department_id?: number | null;
+  host_user_id?: number | null;
   visit_date?: string | null;
   expected_time?: string;
   food_arrangement?: FoodArrangement;
@@ -727,7 +728,7 @@ export interface MaterialRequest {
   purpose_ref: string;
   priority: string;
   required_date: string | null;
-  status: 'open' | 'partial' | 'fulfilled' | 'cancelled';
+  status: 'open' | 'shortage' | 'partial' | 'fulfilled' | 'cancelled';
   lines: MaterialRequestLine[];
   created_by: string | null;
   created_at: string;

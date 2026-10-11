@@ -27,7 +27,7 @@ import {
   TextField,
 } from '../components/ui';
 import { usePressFeedback } from '../motion';
-import { colors, formatDate, formatDateTime, spacing, typography } from '../theme';
+import { colors, formatDate, formatDateTime, radius, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<VisitStatus, string> = {
   created: colors.muted,
@@ -223,6 +223,7 @@ export default function VisitsScreen() {
             {showForm && mayCreate ? (
               <RaiseVisitForm
                 hostName={user?.employee?.name ?? user?.username ?? ''}
+                hostUserId={user?.id ?? null}
                 onDone={async (no) => {
                   setShowForm(false);
                   setFlash(`${no} raised`);
@@ -290,8 +291,10 @@ function VisitCard({
   onToggleClose: () => void;
   onClose: (body: VisitCloseBody) => void;
 }) {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const closed = visit.status === 'completed' || visit.status === 'cancelled';
+  const mayEdit = can('Visits', 'edit');
+  const mayClose = mayEdit || can('Visits', 'approve');
 
   return (
     <Card style={styles.card}>
@@ -361,7 +364,7 @@ function VisitCard({
             />
           ) : null}
 
-          {visit.can_close ? (
+          {visit.can_close && mayClose ? (
             <Button
               label={closing ? 'Cancel closing' : 'Close with outcome'}
               variant={closing ? 'secondary' : 'success'}
@@ -389,10 +392,15 @@ function VisitCard({
           ) : null}
 
           {closing ? (
-            <CloseVisitForm busy={busy} onCancel={onToggleClose} onSubmit={onClose} />
+            <CloseVisitForm
+              busy={busy}
+              assignToId={user?.id ?? null}
+              onCancel={onToggleClose}
+              onSubmit={onClose}
+            />
           ) : null}
 
-          <AddNote visitId={visit.id} disabled={busy} onError={onError} />
+          {mayEdit ? <AddNote visitId={visit.id} disabled={busy} onError={onError} /> : null}
         </View>
       ) : null}
     </Card>
@@ -548,10 +556,12 @@ function PressableRow({
 
 function RaiseVisitForm({
   hostName,
+  hostUserId,
   onDone,
   onError,
 }: {
   hostName: string;
+  hostUserId: number | null;
   onDone: (visitNo: string) => void | Promise<void>;
   onError: (message: string) => void;
 }) {
@@ -561,7 +571,6 @@ function RaiseVisitForm({
   const [contact, setContact] = useState('');
   const [purpose, setPurpose] = useState('');
   const [requirement, setRequirement] = useState('');
-  const [host, setHost] = useState(hostName);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [time, setTime] = useState('10:00');
   const [food, setFood] = useState<Visit['food_arrangement']>('none');
@@ -582,6 +591,7 @@ function RaiseVisitForm({
         contact: contact.trim(),
         purpose: purpose.trim(),
         requirement: requirement.trim(),
+        host_user_id: hostUserId,
         visit_date: date || null,
         expected_time: time,
         food_arrangement: food,
@@ -593,7 +603,7 @@ function RaiseVisitForm({
     } finally {
       setBusy(false);
     }
-  }, [company, contact, date, food, name, onDone, onError, purpose, requirement, time, transport, type]);
+  }, [company, contact, date, food, hostUserId, name, onDone, onError, purpose, requirement, time, transport, type]);
 
   return (
     <Card level={2} style={styles.form}>
@@ -647,13 +657,13 @@ function RaiseVisitForm({
           containerStyle={styles.pairItem}
         />
       </View>
-      <TextField
-        label="Host"
-        hint="The employee they are coming to see."
-        value={host}
-        onChangeText={setHost}
-        containerStyle={styles.field}
-      />
+      <View style={styles.hostRow}>
+        <Ionicons name="person-circle-outline" size={16} color={colors.primary} />
+        <Text style={styles.hostText}>
+          Host <Text style={styles.hostStrong}>{hostName}</Text> (you) — they get
+          the visit on their list.
+        </Text>
+      </View>
       <SectionHeader label="Hospitality" />
       <View style={styles.filters}>
         {(['none', 'refreshments', 'lunch', 'full_meals'] as const).map((f) => (
@@ -689,10 +699,12 @@ const OUTCOMES: { key: keyof VisitCloseBody; label: string }[] = [
  */
 function CloseVisitForm({
   busy,
+  assignToId,
   onCancel,
   onSubmit,
 }: {
   busy: boolean;
+  assignToId: number | null;
   onCancel: () => void;
   onSubmit: (body: VisitCloseBody) => void;
 }) {
@@ -717,8 +729,9 @@ function CloseVisitForm({
       {OUTCOMES.map((o) => (
         <Chip
           key={o.key}
-          label={outcomes[o.key] ? `✓ ${o.label}` : o.label}
+          label={o.label}
           active={!!outcomes[o.key]}
+          icon={<Ionicons name="checkmark" size={14} color="#ffffff" />}
           onPress={() =>
             setOutcomes((prev) => ({ ...prev, [o.key]: !prev[o.key] }))
           }
@@ -739,18 +752,23 @@ function CloseVisitForm({
       />
 
       {outcomes.outcome_followup ? (
-        <TextField
-          label="Follow-up due"
-          required
-          hint="A dated task is created for the owning department."
-          value={followupDue}
-          onChangeText={(v) => {
-            setFollowupDue(v);
-            setTouched(true);
-          }}
-          placeholder="YYYY-MM-DD"
-          containerStyle={styles.field}
-        />
+        <>
+          <TextField
+            label="Follow-up due"
+            required
+            hint="A dated task is created for the owning department."
+            value={followupDue}
+            onChangeText={(v) => {
+              setFollowupDue(v);
+              setTouched(true);
+            }}
+            placeholder="YYYY-MM-DD"
+            containerStyle={styles.field}
+          />
+          <Text style={styles.assignNote}>
+            The follow-up task is assigned to you and appears on your Tasks tab.
+          </Text>
+        </>
       ) : null}
 
       {touched && nothingPicked ? (
@@ -777,6 +795,7 @@ function CloseVisitForm({
               outcome_followup: !!outcomes.outcome_followup,
               next_action: nextAction.trim(),
               followup_due: outcomes.outcome_followup ? followupDue.trim() : null,
+              assign_to: outcomes.outcome_followup ? assignToId : null,
             })
           }
           style={styles.flex}
@@ -807,7 +826,7 @@ const styles = StyleSheet.create({
   noteBlock: { marginTop: spacing.lg, gap: spacing.md },
   tracker: {
     backgroundColor: colors.card,
-    borderRadius: 14,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
@@ -819,13 +838,24 @@ const styles = StyleSheet.create({
   trackRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   form: { marginBottom: spacing.lg, gap: spacing.md },
   field: { marginBottom: spacing.sm },
+  hostRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  hostText: { ...typography.caption, flex: 1, lineHeight: 17 },
+  hostStrong: { color: colors.text, fontWeight: '700' },
+  assignNote: { ...typography.caption, color: colors.muted, lineHeight: 17 },
   pair: { flexDirection: 'row', gap: spacing.md },
   pairItem: { flex: 1 },
   submit: { marginTop: spacing.sm },
   closeForm: {
     marginTop: spacing.lg,
     padding: spacing.md,
-    borderRadius: 12,
+    borderRadius: radius.md,
     backgroundColor: colors.okSoft,
     gap: spacing.sm,
   },

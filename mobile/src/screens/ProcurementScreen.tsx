@@ -93,14 +93,16 @@ export default function ProcurementScreen() {
   }, [pick, qty]);
 
   const act = useCallback(
-    async (fn: () => Promise<unknown>) => {
+    async (fn: () => Promise<unknown>): Promise<boolean> => {
       setBusy(true);
       setError(null);
       try {
         await fn();
         setOrders((await api.purchaseOrders()).items);
+        return true;
       } catch (e) {
         setError((e as Error).message);
+        return false;
       } finally {
         setBusy(false);
       }
@@ -372,8 +374,8 @@ renderItem={({ item }) => {
                     busy={busy}
                     onCancel={() => setReceiving(null)}
                     onConfirm={async (lines) => {
-                      await act(() => api.receivePurchaseOrder(item.id, lines));
-                      setReceiving(null);
+                      const ok = await act(() => api.receivePurchaseOrder(item.id, lines));
+                      if (ok) setReceiving(null);
                     }}
                   />
                 ) : null}
@@ -455,7 +457,7 @@ function BuyListCard({
           }
           icon={<Ionicons name="cart-outline" size={18} color="#fff" />}
           onPress={() => void onRaise()}
-          disabled={!busy && raisable.length === 0}
+          disabled={busy || raisable.length === 0}
           loading={busy}
           style={styles.cta}
         />

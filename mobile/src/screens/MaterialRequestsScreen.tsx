@@ -26,6 +26,7 @@ import { colors, formatDate, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
   open: colors.warn,
+  shortage: colors.danger,
   partial: colors.info,
   fulfilled: colors.ok,
   cancelled: colors.muted,
@@ -94,7 +95,7 @@ export default function MaterialRequestsScreen() {
   if (!mayView) return <AccessDenied module="Material Requests" action="view" />;
   if (loading) return <ListSkeleton rows={4} label="Loading material requests" />;
 
-  const open = rows.filter((r) => r.status === 'open' || r.status === 'partial');
+  const open = rows.filter((r) => r.status === 'open' || r.status === 'shortage' || r.status === 'partial');
   const closed = rows.filter((r) => r.status === 'fulfilled' || r.status === 'cancelled');
 
   return (
@@ -267,14 +268,16 @@ function RequestCard({
             onPress={onFulfil}
             style={styles.actionBtn}
           />
-          <Button
-            label="Cancel"
-            variant="secondary"
-            compact
-            disabled={busy}
-            onPress={onCancel}
-            style={styles.actionBtn}
-          />
+          {request.status === 'open' ? (
+            <Button
+              label="Cancel"
+              variant="secondary"
+              compact
+              disabled={busy}
+              onPress={onCancel}
+              style={styles.actionBtn}
+            />
+          ) : null}
         </View>
       ) : null}
     </Card>

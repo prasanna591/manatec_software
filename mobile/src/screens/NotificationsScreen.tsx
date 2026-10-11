@@ -13,7 +13,7 @@ import {
   PriorityChip,
 } from '../components/ui';
 import { ripple } from '../motion';
-import { colors, priorityColor, radius, spacing, typography, withAlpha } from '../theme';
+import { colors, formatDateTime, priorityColor, radius, spacing, typography, withAlpha } from '../theme';
 import { setUnread } from '../unread';
 
 type Tab = 'all' | 'unread';
@@ -134,7 +134,7 @@ export default function NotificationsScreen() {
                   {item.body ? <Text style={styles.body}>{item.body}</Text> : null}
                   <Text style={typography.caption} numberOfLines={1}>
                     {item.entity_type ? `${item.entity_type.replace(/_/g, ' ')} ${item.entity_ref ?? ''} · ` : ''}
-                    {new Date(item.created_at).toLocaleString()}
+                    {formatDateTime(item.created_at)}
                   </Text>
                 </View>
               </Pressable>

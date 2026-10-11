@@ -486,4 +486,112 @@ the ADMIN bypass deliberately.
 - `pytest` → **33 passed** (added the admin-grant-coverage test).
 - `mobile && npx tsc --noEmit` → clean.
 
+## Step 6.10 — Connect from a real phone + close the real RBAC UI gaps
+
+Two interlocking fixes:
+
+### LAN connectivity (phones could not reach the API)
+
+`mobile/src/config.ts` re-read: it derived an API base from `Constants.expoConfig?.hostUri`
+etc., but `hostUri` is a full scheme+host+port bundle and the "is emulator" heuristic
+returned `127.0.0.1`, which point a phone at itself.
+
+- `hostFromUri()` now strips the scheme, splits on `/`, is void of the port, and
+  handles bare `localhost`/`127.0.0.1`/`::1` (IPv6 brackets included).
+- Resolution order: `EXPO_PUBLIC_API_URL` override → web `http://localhost:8099/api/v1`
+  → LAN host parsed from `hostUri`/`linkingUri`/`experienceUrl` → Android emulator
+  fallback `http://10.0.2.2:8099/api/v1` (only `127.0.0.1` would be the emulator
+  itself) → `http://127.0.0.1:8099/api/v1` with a dev-mode warning.
+- Root `Makefile`: `backend` (`uvicorn app.main:app --host 0.0.0.0 --port 8099 --reload`),
+  `web`, `mobile` (`expo start --host lan`), `test`, `seed`. `AGENT.md` documents it.
+
+### RBAC: UI gates that the backend already enforced
+
+`AGENT.md` §2 says UI gating must match server `Module:action` grants. An audit found
+two screens where the button was shown but any non-admin got a 403:
+
+- **Quality** `POST /quality/inspections/{id}/submit` requires `Quality:edit` server-side,
+  but `QualityScreen` let anyone tap Submit and anyone edit the checklist. Added a
+  `canEdit` prop (parent computes `can('Quality', 'edit')`); non-editors see the
+  `AWAITING result` badge, get a read-only checklist, and no submit button.
+- **Visits** close requires `Visits:edit` **or** `Visits:approve`
+  (`requires_any`). Closed gate: `visit.can_close && (can('Visits','edit') ||
+  can('Visits','approve'))`. AddNote requires `Visits:edit`.
+- **Notices** (`Notifications:view`) left as-is — verified cosmetic: every seeded
+  role holds `Notifications` read or better (`backend/app/seed.py`), so no role
+  hits the gate.
+
+### Verified
+
+- `pytest` → **33 passed**.
+- `mobile && npx tsc --noEmit` → clean.
+- `npx expo export --platform android` → bundles cleanly.
+
+## Step 6.11 — Taste pass: anti-generic polish on the mobile UI (2 rounds)
+
+Followed the `design-taste-frontend` skill where it applies to an ERP product UI
+(shape consistency, one accent, glyph discipline, WCAG contrast) — not the
+landing-page-only rules.
+
+Round 1:
+- `EmptyState` default icon `'✓'` text glyph → Ionicons `file-tray-outline`;
+  icon prop re-typed to `ComponentProps<typeof Ionicons>['name']`.
+- `AccessDenied` 🔒 emoji → Ionicons `lock-closed`.
+- `Chip` learned an optional `icon?: ReactNode` (leading glyph, shown when active)
+  with `chipInner` row layout + `chipGlyph`; Visits outcome chips now render a
+  `checkmark` icon instead of a `✓ ` text prefix.
+- Shape-consistency lock: compact buttons `radius.sm → radius.md`; **radius scale
+  documented in `theme.ts`** (`lg`14=cards/stat, `md`10=controls&inputs&compact
+  buttons, `sm`6=mini-badges, `xl`20=hero, `pill`=chips/badges/meters).
+- Meter track `colors.bgSoft → colors.border` so the groove reads against a card.
+- Home hero contrast fix: `colors.warn` (amber-700) on the navy hero was ~2.7:1
+  (underruns 3:1 large-text AA); new token `warnOnDark: '#fbbf24'` (~8:1) used by
+  the `kpiAlert` callout.
+- Removed dead tokens `colors.surface` and `colors.skeletonSheen` from `theme.ts`.
+
+Round 2 (bug/style sweep):
+- `VisitsScreen`: out-of-scale radii (`tracker` 14→`radius.lg`; `hostRow`/`closeForm`
+  12→`radius.md`; added `radius` to the theme import).
+- `MachineShopScreen`: `downStrip` 8→`radius.md`; replay bars aligned with the
+  shared Meter (`radius.pill` track/fill, `colors.border` track); `radius` import added.
+- `StockScreen`: hardcoded backdrop `rgba(15,23,42,0.45)` → `colors.overlay` token.
+- Audited every remaining screen (RootNavigator tabs/headers incl. custom tab
+  switchers, Login/Attendance/Profile heroes, Catalog, Procurement segmented
+  control, Notices, Leave, Tasks) and found Radius/Glyph/Card usage consistent;
+  decorative originals (blobs, dots, chevrons, status dots, track segments) left
+  deliberately off-scale as ornament.
+
+### Verified
+
+- `mobile && npx tsc --noEmit` → clean.
+- `npx expo export --platform android` → bundles cleanly.
+- `pytest` → **33 passed**.
+
+## Step 6.12 — UI identity pass + mobile page-by-page scope doc
+
+Applied `design-taste-frontend` as a product-UI pass (not landing-page rules):
+lock the existing token system, then lift the two identity screens so they read as one
+system with the login hero.
+
+- **Home hero lift** (`HomeScreen.tsx`): composite KPI row refactored into a `KpiTile`
+  component — a 30 px translucent icon disc (Ionicons `list`/`ribbon`/`notifications`,
+  `warnOnDark` when an alert count is non-zero), big tabular numeral, press-scale via
+  `usePressFeedback` + Android ripple. Added a meta strip (`MANATEC DIGITAL` overline +
+  today's date) and two faint white decorative orbs (`withAlpha('#ffffff', 0.04/0.05)`,
+  hero `overflow:'hidden'`). Date via shared IST `formatDate`.
+- **Work hub identity** (`ServicesScreen.tsx`): replaced two-letter `Monogram` tiles
+  with **tinted module icon tiles** (44 px, `radius.md`, accent at 13 % alpha, 22 px
+  Ionicons) driven by a `ROUTE_ICON: Record<ServiceRoute, IoniconName>` map; the whole
+  row now carries `usePressFeedback` scale (`cardInner` wrapper) and proper a11y label +
+  hint. Dropped the now-unused `Monogram` import.
+- **Doc:** wrote `docs/mobile-app-pages.md` — the page-by-page mobile view scope
+  (navigation shell + root states, design-system reference, 21-screen inventory, and a
+  per-screen spec of layout/gates/data/actions/states). Catalogue section corrected
+  against the code (debounced search, inline expansion, no create affordance).
+
+### Verified
+
+- `mobile && npx tsc --noEmit` → clean.
+- `npx expo export --platform android` → bundled **941 modules** cleanly.
+
 

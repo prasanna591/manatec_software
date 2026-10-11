@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -289,18 +289,19 @@ export function KeyValue({ label, value }: { label: string; value: ReactNode }) 
 }
 
 export function EmptyState({
-  icon = '✓',
+  icon = 'file-tray-outline',
   title,
   hint,
 }: {
-  icon?: string;
+  /** Ionicons glyph. Defaults to an empty tray — a check reads as "done", not "nothing here". */
+  icon?: ComponentProps<typeof Ionicons>['name'];
   title: string;
   hint?: string;
 }) {
   return (
     <View style={styles.empty}>
       <View style={styles.emptyIcon}>
-        <Text style={styles.emptyIconText}>{icon}</Text>
+        <Ionicons name={icon} size={26} color={colors.primary} />
       </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       {hint ? <Text style={styles.emptyHint}>{hint}</Text> : null}
@@ -356,7 +357,7 @@ export function AccessDenied({ module: mod, action = 'view' }: { module: string;
   return (
     <View style={styles.denied}>
       <View style={styles.deniedIcon}>
-        <Text style={styles.deniedIconText}>🔒</Text>
+        <Ionicons name="lock-closed" size={26} color={colors.warn} />
       </View>
       <Text style={styles.deniedTitle}>Access restricted</Text>
       <Text style={styles.deniedBody}>
@@ -644,11 +645,14 @@ export function Chip({
   label,
   active,
   onPress,
+  icon,
   accessibilityLabel,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
+  /** Leading glyph for the selected state, e.g. a selection check in a multi-pick row. */
+  icon?: ReactNode;
   /** Spoken name when the visible text alone is too terse, e.g. "Quantity 10". */
   accessibilityLabel?: string;
 }) {
@@ -664,7 +668,8 @@ export function Chip({
       {...ripple(active ? '#ffffff' : colors.primary)}
       style={[styles.chip, active && styles.chipActive]}
     >
-      <Animated.View style={animatedStyle}>
+      <Animated.View style={[animatedStyle, styles.chipInner]}>
+        {active && icon ? <View style={styles.chipGlyph}>{icon}</View> : null}
         <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
           {label}
         </Text>
@@ -883,7 +888,7 @@ const styles = StyleSheet.create({
   btnCompact: {
     minHeight: touch.compact,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
   },
   btnSecondary: { backgroundColor: colors.card },
   btnDisabled: { opacity: 0.45 },
@@ -917,7 +922,7 @@ const styles = StyleSheet.create({
   meter: { marginBottom: spacing.lg },
   meterTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   meterValue: { fontSize: 14, fontWeight: '800', ...tabularNums },
-  meterTrack: { height: 7, borderRadius: radius.pill, backgroundColor: colors.bgSoft, overflow: 'hidden' },
+  meterTrack: { height: 7, borderRadius: radius.pill, backgroundColor: colors.border, overflow: 'hidden' },
   meterFill: { height: '100%', borderRadius: radius.pill },
   kv: {
     flexDirection: 'row',
@@ -943,7 +948,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.md,
   },
-  emptyIconText: { fontSize: 24, color: colors.primary, fontWeight: '800' },
+  
   emptyTitle: { ...typography.section, textAlign: 'center' },
   emptyHint: { ...typography.bodyMuted, textAlign: 'center', marginTop: spacing.xs },
   errorBanner: {
@@ -979,7 +984,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: spacing.lg,
   },
-  deniedIconText: { fontSize: 28 },
+  
   deniedTitle: { ...typography.title, marginBottom: spacing.sm },
   deniedBody: { ...typography.bodyMuted, textAlign: 'center', lineHeight: 20 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
@@ -1011,6 +1016,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  chipGlyph: { marginRight: spacing.xs },
   chipText: { ...typography.caption, fontWeight: '700' },
   chipTextActive: { color: '#ffffff' },
   option: {

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -18,9 +18,11 @@ import {
   ScreenSkeleton,
   SectionHeader,
 } from '../components/ui';
-import { ripple } from '../motion';
-import { colors, radius, spacing, typography, withAlpha } from '../theme';
+import { ripple, usePressFeedback } from '../motion';
+import { colors, formatDate, radius, spacing, tabularNums, typography, withAlpha } from '../theme';
 import { setUnread } from '../unread';
+
+type IoniconName = keyof typeof Ionicons.glyphMap;
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -79,7 +81,7 @@ function HomeScreen() {
   const approvals = openTasks.filter((t) => t.type === 'approval');
   const current = openTasks.find((t) => t.status === 'in_progress') ?? openTasks[0] ?? null;
   const urgent = alerts.filter(
-    (n) => n.priority === 'critical' || n.priority === 'urgent',
+    (n) => n.priority === 'urgent' || n.priority === 'high',
   );
   const firstName = (user?.employee?.name ?? user?.username ?? '').split(' ')[0];
 
@@ -99,6 +101,14 @@ function HomeScreen() {
       }
     >
       <View style={styles.hero}>
+        <View style={styles.heroOrbOne} />
+        <View style={styles.heroOrbTwo} />
+
+        <View style={styles.heroMeta}>
+          <Text style={styles.heroBrand}>MANATEC DIGITAL</Text>
+          <Text style={styles.heroDate}>{formatDate(new Date().toISOString())}</Text>
+        </View>
+
         <Text style={styles.greeting}>
           {greeting()}
           {firstName ? `, ${firstName}` : ''}
@@ -108,43 +118,26 @@ function HomeScreen() {
         </Text>
 
         <View style={styles.kpiRow}>
-          <Pressable
-            style={styles.kpi}
+          <KpiTile
+            icon="list"
+            value={openTasks.length}
+            label="Open tasks"
             onPress={() => navigation.navigate('Tasks')}
-            accessibilityRole="button"
-            accessibilityLabel={`Open tasks: ${openTasks.length}`}
-            accessibilityHint="Goes to your task list"
-            {...ripple(colors.primary)}
-          >
-            <Text style={styles.kpiValue}>{openTasks.length}</Text>
-            <Text style={styles.kpiLabel}>Open tasks</Text>
-          </Pressable>
-          <Pressable
-            style={styles.kpi}
+          />
+          <KpiTile
+            icon="ribbon"
+            value={approvals.length}
+            label="Approvals"
+            alert={approvals.length > 0}
             onPress={() => navigation.navigate('Tasks')}
-            accessibilityRole="button"
-            accessibilityLabel={`Approvals waiting: ${approvals.length}`}
-            accessibilityHint="Goes to your task list, filtered to approvals"
-            {...ripple(colors.primary)}
-          >
-            <Text style={[styles.kpiValue, approvals.length > 0 && styles.kpiAlert]}>
-              {approvals.length}
-            </Text>
-            <Text style={styles.kpiLabel}>Approvals</Text>
-          </Pressable>
-          <Pressable
-            style={styles.kpi}
+          />
+          <KpiTile
+            icon="notifications"
+            value={alerts.length}
+            label="Unread"
+            alert={alerts.length > 0}
             onPress={() => navigation.navigate('Notifications')}
-            accessibilityRole="button"
-            accessibilityLabel={`Unread notifications: ${alerts.length}`}
-            accessibilityHint="Goes to your notifications"
-            {...ripple(colors.primary)}
-          >
-            <Text style={[styles.kpiValue, alerts.length > 0 && styles.kpiAlert]}>
-              {alerts.length}
-            </Text>
-            <Text style={styles.kpiLabel}>Unread</Text>
-          </Pressable>
+          />
         </View>
       </View>
 
@@ -219,8 +212,28 @@ function HomeScreen() {
             {kpis?.orders_open ?? 0} / {kpis?.orders ?? 0}
           </Text>
         </View>
-        <Pulse label="Delayed orders" value={kpis?.delayed_orders ?? 0} />
-        <Pulse label="Material alerts" value={kpis?.material_alerts ?? 0} />
+        <View style={styles.pulseRow}>
+          <Text style={styles.pulseLabel}>Delayed orders</Text>
+          <Text
+            style={[
+              styles.pulseValue,
+              (kpis?.delayed_orders ?? 0) > 0 && { color: colors.danger },
+            ]}
+          >
+            {kpis?.delayed_orders ?? 0}
+          </Text>
+        </View>
+        <View style={styles.pulseRow}>
+          <Text style={styles.pulseLabel}>Material alerts</Text>
+          <Text
+            style={[
+              styles.pulseValue,
+              (kpis?.material_alerts ?? 0) > 0 && { color: colors.danger },
+            ]}
+          >
+            {kpis?.material_alerts ?? 0}
+          </Text>
+        </View>
         {!isManager ? (
           <Text style={styles.readOnlyNote}>
             Plant-wide figures are informational for your role.
@@ -228,6 +241,46 @@ function HomeScreen() {
         ) : null}
       </Card>
     </ScrollView>
+  );
+}
+
+function KpiTile({
+  icon,
+  value,
+  label,
+  alert,
+  onPress,
+}: {
+  icon: IoniconName;
+  value: number;
+  label: string;
+  alert?: boolean;
+  onPress: () => void;
+}) {
+  const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+      accessibilityHint="Shows more details"
+      {...ripple(colors.primary)}
+      style={({ pressed }) => [styles.kpi, pressed && styles.kpiPressed]}
+    >
+      <Animated.View style={[styles.kpiInner, animatedStyle]}>
+        <View style={[styles.kpiIcon, alert && styles.kpiIconAlert]}>
+          <Ionicons
+            name={icon}
+            size={16}
+            color={alert ? colors.warnOnDark : 'rgba(255,255,255,0.9)'}
+          />
+        </View>
+        <Text style={[styles.kpiValue, alert && styles.kpiAlert]}>{value}</Text>
+        <Text style={styles.kpiLabel}>{label}</Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -251,7 +304,44 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDeep,
     borderRadius: radius.xl,
     padding: spacing.lg,
+    paddingTop: spacing.md,
     marginBottom: spacing.md,
+    overflow: 'hidden',
+  },
+  heroOrbOne: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: withAlpha('#ffffff', 0.05),
+    top: -90,
+    right: -60,
+  },
+  heroOrbTwo: {
+    position: 'absolute',
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    backgroundColor: withAlpha('#ffffff', 0.04),
+    bottom: -70,
+    left: -40,
+  },
+  heroMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  heroBrand: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+    color: 'rgba(255,255,255,0.55)',
+  },
+  heroDate: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.55)',
   },
   greeting: { ...typography.title, color: '#ffffff' },
   subtle: { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
@@ -260,11 +350,27 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: withAlpha('#ffffff', 0.12),
     borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
   },
-  kpiValue: { fontSize: 24, fontWeight: '800', color: '#ffffff' },
-  kpiAlert: { color: withAlpha(colors.warn, 1) },
+  kpiInner: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    gap: spacing.xs,
+  },
+  kpiPressed: { opacity: 0.8 },
+  kpiIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: withAlpha('#ffffff', 0.14),
+    marginBottom: 2,
+  },
+  kpiIconAlert: {
+    backgroundColor: withAlpha(colors.warnOnDark, 0.22),
+  },
+  kpiValue: { fontSize: 24, fontWeight: '800', color: '#ffffff', ...tabularNums },
+  kpiAlert: { color: colors.warnOnDark },
   kpiLabel: { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   card: { marginBottom: spacing.md },
   taskTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },

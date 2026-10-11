@@ -31,11 +31,22 @@ const STATUS_LABEL: Record<AttendanceRow['status'], string> = {
   checked_out: 'CHECKED OUT',
 };
 
-/** Backend serializes check_in/check_out as ISO datetime strings. */
+const IST_OFFSET_MIN = 330; // Asia/Kolkata (UTC+05:30)
+
+/**
+ * Backend serializes check_in/check_out as UTC ISO datetime strings
+ * (e.g. "2026-10-11T09:30:00+00:00"). Render them in IST without depending on
+ * the device timezone or a full Intl timezone database.
+ */
 function hhmm(iso: string | null | undefined): string {
   if (!iso) return '--:--';
-  const m = /T(\d{2}:\d{2})/.exec(iso);
-  return m ? m[1] : '--:--';
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso);
+  const ms = Date.parse(hasTz ? iso : `${iso}Z`);
+  if (Number.isNaN(ms)) return '--:--';
+  const ist = new Date(ms + IST_OFFSET_MIN * 60_000);
+  const h = String(ist.getUTCHours()).padStart(2, '0');
+  const m = String(ist.getUTCMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
 }
 
 function formatDay(iso: string): string {

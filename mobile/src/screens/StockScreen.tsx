@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   footerText: { ...typography.caption, color: colors.warn, textAlign: 'center' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.card,
     borderTopLeftRadius: radius.xl,

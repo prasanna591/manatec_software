@@ -12,6 +12,7 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { canGrant } from '../auth/permissions';
 import { messageOf } from '../auth/session';
+import { useRefreshOnFocus } from '../hooks';
 import {
   AccessDenied,
   Badge,
@@ -71,6 +72,8 @@ export default function ProductionScreen() {
     refetch: refresh,
   } = useProductionOrders({ enabled: canView });
   const { data: productsData } = useCatalogProducts('', '', { enabled: canView && canCreate });
+
+  useRefreshOnFocus(refresh);
 
   const orders = useMemo(() => ordersData?.items ?? [], [ordersData]);
   const products = useMemo(() => productsData?.items ?? [], [productsData]);

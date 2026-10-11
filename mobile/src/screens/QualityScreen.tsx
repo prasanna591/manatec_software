@@ -57,6 +57,7 @@ export default function QualityScreen() {
   const { user, can } = useAuth();
   const mayView = can('Quality', 'view');
   const mayCreate = can('Quality', 'create');
+  const mayEdit = can('Quality', 'edit');
 
   const [tab, setTab] = useState<'inspections' | 'ncrs'>('inspections');
   const [summary, setSummary] = useState<QualitySummary | null>(null);
@@ -148,7 +149,7 @@ export default function QualityScreen() {
               </View>
             ) : null}
 
-            {summary && (summary.ncr_overdue > 0 || summary.ncr_critical > 0) ? (
+            {summary && (summary.ncr_overdue > 0 || summary.ncr_critical > 0 || summary.ncr_awaiting_verification > 0) ? (
               <View style={styles.alerts}>
                 {summary.ncr_overdue > 0 ? (
                   <Badge label={`${summary.ncr_overdue} OVERDUE`} color={colors.danger} />
@@ -222,6 +223,7 @@ export default function QualityScreen() {
           <InspectionCard
             inspection={item}
             expanded={openId === item.id}
+            canEdit={mayEdit}
             onToggle={() => setOpenId((c) => (c === item.id ? null : item.id))}
             onDone={load}
             onError={setError}
@@ -264,6 +266,7 @@ export default function QualityScreen() {
 function InspectionCard({
   inspection,
   expanded,
+  canEdit,
   onToggle,
   onDone,
   onError,
@@ -271,6 +274,7 @@ function InspectionCard({
 }: {
   inspection: Inspection;
   expanded: boolean;
+  canEdit: boolean;
   onToggle: () => void;
   onDone: () => Promise<void>;
   onError: (message: string) => void;
@@ -360,23 +364,27 @@ function InspectionCard({
               <Text style={[styles.checkLabel, pending ? styles.checkLabelLive : null]}>
                 {c.label}
               </Text>
-              {pending ? (
-                <View style={styles.checkControls}>
-                  {(['pass', 'fail', 'na'] as const).map((r) => (
-                    <Chip
-                      key={r}
-                      label={r.toUpperCase()}
-                      active={results[c.key] === r}
-                      onPress={() =>
-                        setResults((prev) => ({
-                          ...prev,
-                          [c.key]: prev[c.key] === r ? 'pass' : r,
-                        }))
-                      }
-                      accessibilityLabel={`${c.label}: ${r}`}
-                    />
-                  ))}
-                </View>
+{pending ? (
+                canEdit ? (
+                  <View style={styles.checkControls}>
+                    {(['pass', 'fail', 'na'] as const).map((r) => (
+                      <Chip
+                        key={r}
+                        label={r.toUpperCase()}
+                        active={results[c.key] === r}
+                        onPress={() =>
+                          setResults((prev) => ({
+                            ...prev,
+                            [c.key]: prev[c.key] === r ? 'pass' : r,
+                          }))
+                        }
+                        accessibilityLabel={`${c.label}: ${r}`}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <Badge label="AWAITING" color={colors.muted} />
+                )
               ) : (
                 <Badge
                   label={(inspection.checklist.find((x) => x.key === c.key)?.result ?? 'na').toUpperCase()}
@@ -390,7 +398,7 @@ function InspectionCard({
             </View>
           ))}
 
-          {pending ? (
+          {pending && canEdit ? (
             <>
               <TextField
                 label="Remarks"
@@ -503,7 +511,7 @@ function NcrCard({
           {ncr.valid_transitions.length > 0 ? (
             <>
               <SectionHeader label="To move this forward" />
-              {ncr.status === 'investigating' || ncr.status === 'open' ? (
+              {ncr.status === 'open' || ncr.status === 'investigating' ? (
                 <TextField
                   label="Root cause"
                   required={ncr.valid_transitions.some((t) => t.target_status === 'investigating')}
@@ -513,9 +521,13 @@ function NcrCard({
                   containerStyle={styles.field}
                 />
               ) : null}
-              {ncr.status === 'corrective' ? (
+              {ncr.valid_transitions.some(
+                (t) => t.target_status === 'corrective' || t.target_status === 'rework',
+              ) ? (
                 <TextField
                   label="Corrective action"
+                  hint="Required before the NCR can move to corrective action or rework."
+                  required
                   value={corrective}
                   onChangeText={setCorrective}
                   placeholder="What was done to fix it"

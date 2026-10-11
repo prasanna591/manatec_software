@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -44,18 +44,21 @@ const STATUS_LABEL: Record<string, string> = {
 
 interface Form {
   type: string;
-  days: string;
+  from: string;
+  to: string;
   reason: string;
 }
 
-/** Leave is booked against the next cycle starting on the 1st. */
-function cycleRange(days: number): { from: string; to: string } {
-  const today = new Date();
-  const from = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-  const to = new Date(from);
-  to.setDate(to.getDate() + days - 1);
-  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { from: iso(from), to: iso(to) };
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function daysBetween(from: string, to: string): number | null {
+  const f = Date.parse(`${from}T00:00:00`);
+  const t = Date.parse(`${to}T00:00:00`);
+  if (Number.isNaN(f) || Number.isNaN(t)) return null;
+  return Math.round((t - f) / 86_400_000) + 1;
 }
 
 export default function LeaveScreen() {
@@ -107,13 +110,20 @@ export default function LeaveScreen() {
 
   const apply = useCallback(async () => {
     if (!form) return;
-    const days = Number(form.days);
-    if (!form.type || days < 1) return;
-    const { from, to } = cycleRange(days);
+    const days = daysBetween(form.from, form.to);
+    if (!form.type || days === null || days < 1) {
+      setError('Pick a from–to range; the "to" date must be on or after "from".');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await api.leaveApply({ leave_type: form.type, from_date: from, to_date: to, reason: form.reason });
+      await api.leaveApply({
+        leave_type: form.type,
+        from_date: form.from,
+        to_date: form.to,
+        reason: form.reason,
+      });
       setForm(null);
       await load();
     } catch (e) {
@@ -123,7 +133,7 @@ export default function LeaveScreen() {
     }
   }, [form, load]);
 
-  const range = useMemo(() => cycleRange(Number(form?.days ?? 1)), [form?.days]);
+  const rangeDays = form ? daysBetween(form.from, form.to) : null;
 
   if (loading) return <ScreenSkeleton label="Loading leave" tiles={3} rows={4} />;
 
@@ -165,7 +175,13 @@ export default function LeaveScreen() {
             color={form ? colors.text : '#ffffff'}
           />
         }
-        onPress={() => setForm(form ? null : { type: 'casual', days: '1', reason: '' })}
+        onPress={() =>
+          setForm(
+            form
+              ? null
+              : { type: 'casual', from: todayIso(), to: todayIso(), reason: '' },
+          )
+        }
         style={styles.cta}
       />
 
@@ -183,17 +199,28 @@ export default function LeaveScreen() {
             ))}
           </View>
 
-          <SectionHeader label="Days" />
-          <View style={styles.chipRow}>
-            {['1', '2', '3', '5'].map((d) => (
-              <Chip
-                key={d}
-                label={`${d} day${d === '1' ? '' : 's'}`}
-                accessibilityLabel={`${d} ${d === '1' ? 'day' : 'days'}`}
-                active={form.days === d}
-                onPress={() => setForm({ ...form, days: d })}
-              />
-            ))}
+          <SectionHeader label="Dates" />
+          <View style={styles.dateRow}>
+            <TextField
+              label="From"
+              required
+              hint="YYYY-MM-DD"
+              containerStyle={styles.dateField}
+              value={form.from}
+              onChangeText={(v) => setForm({ ...form, from: v })}
+              placeholder="YYYY-MM-DD"
+              keyboardType="numbers-and-punctuation"
+            />
+            <TextField
+              label="To"
+              required
+              hint="Last day off"
+              containerStyle={styles.dateField}
+              value={form.to}
+              onChangeText={(v) => setForm({ ...form, to: v })}
+              placeholder="YYYY-MM-DD"
+              keyboardType="numbers-and-punctuation"
+            />
           </View>
 
           <SectionHeader label="Reason" />
@@ -209,7 +236,8 @@ export default function LeaveScreen() {
           />
 
           <Text style={styles.rangeNote}>
-            {range.from} → {range.to}
+            {form.from} → {form.to}
+            {rangeDays !== null ? ` · ${rangeDays} day${rangeDays === 1 ? '' : 's'}` : ''}
           </Text>
           <Button label="Submit for approval" onPress={apply} loading={busy} />
         </Card>
@@ -289,6 +317,8 @@ const styles = StyleSheet.create({
   fieldBlock: { marginBottom: spacing.md },
   reasonInput: { backgroundColor: colors.bgSoft },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
+  dateRow: { flexDirection: 'row', gap: spacing.md },
+  dateField: { flex: 1 },
   rangeNote: { ...typography.caption, marginBottom: spacing.md },
   card: { marginBottom: spacing.md },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

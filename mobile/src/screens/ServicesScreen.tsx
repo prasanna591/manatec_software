@@ -1,18 +1,38 @@
-import { ScrollView, StyleSheet, Text, Pressable, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, Pressable, View, Animated } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAuth } from '../auth/AuthContext';
-import { Card, Monogram, SectionHeader } from '../components/ui';
+import { Card, SectionHeader } from '../components/ui';
+import { usePressFeedback } from '../motion';
 import { accentFor, colors, radius, spacing, typography, withAlpha } from '../theme';
 import type { ServiceRoute } from '../navigation/RootNavigator';
+
+type IoniconName = keyof typeof Ionicons.glyphMap;
 
 interface ServiceItem {
   route: ServiceRoute;
   title: string;
   subtitle: string;
-  icon: string;
+  icon: IoniconName;
 }
+
+/** One glyph per module, so list rows read at a glance without text. */
+const ROUTE_ICON: Record<ServiceRoute, IoniconName> = {
+  Attendance: 'finger-print',
+  Leave: 'calendar',
+  Visits: 'walk',
+  Guests: 'people',
+  Notices: 'megaphone',
+  Catalog: 'pricetags',
+  Stock: 'cube',
+  Procurement: 'cart',
+  Production: 'construct',
+  Quality: 'shield-checkmark',
+  Machines: 'hardware-chip',
+  MaterialReq: 'file-tray-stacked',
+  Quotes: 'document-text',
+};
 
 export default function ServicesScreen() {
   const { user, can } = useAuth();
@@ -23,13 +43,13 @@ export default function ServicesScreen() {
       route: 'Attendance',
       title: 'Attendance',
       subtitle: 'Check in / out & department roster',
-      icon: 'finger-print-outline',
+      icon: 'finger-print',
     },
     {
       route: 'Leave',
       title: 'Leave',
       subtitle: 'Balances, apply & approvals',
-      icon: 'calendar-outline',
+      icon: 'calendar',
     },
   ];
 
@@ -40,7 +60,7 @@ export default function ServicesScreen() {
       route: 'Visits',
       title: 'Visits',
       subtitle: 'Raise, host & close supplier and buyer visits',
-      icon: 'walk-outline',
+      icon: 'walk',
     });
   }
 
@@ -48,7 +68,7 @@ export default function ServicesScreen() {
     route: 'Notices',
     title: 'Company notices',
     subtitle: 'Official announcements',
-    icon: 'megaphone-outline',
+    icon: 'megaphone',
   });
 
   const security: ServiceItem[] = can('Guests', 'view')
@@ -57,7 +77,7 @@ export default function ServicesScreen() {
           route: 'Guests',
           title: 'Guest visits',
           subtitle: 'Register visitors & gate security',
-          icon: 'people-outline',
+          icon: 'people',
         },
       ]
     : [];
@@ -68,56 +88,56 @@ export default function ServicesScreen() {
       route: 'Catalog',
       title: 'Catalogue',
       subtitle: 'Browse products & prices',
-      icon: 'pricetags-outline',
+      icon: 'pricetags',
     });
   if (can('Inventory', 'view'))
     dept.push({
       route: 'Stock',
       title: 'Inventory',
       subtitle: 'Stock on hand, alerts & movements',
-      icon: 'cube-outline',
+      icon: 'cube',
     });
   if (can('MaterialReq', 'view'))
     dept.push({
       route: 'MaterialReq',
       title: 'Material requests',
       subtitle: 'Raise with stores & track fulfilment',
-      icon: 'file-tray-stacked-outline',
+      icon: 'file-tray-stacked',
     });
   if (can('Purchase', 'view'))
     dept.push({
       route: 'Procurement',
       title: 'Procurement',
       subtitle: 'Buy-list & purchase orders',
-      icon: 'cart-outline',
+      icon: 'cart',
     });
   if (can('Production', 'view'))
     dept.push({
       route: 'Production',
       title: 'Production',
       subtitle: 'Manufacturing orders & status',
-      icon: 'construct-outline',
+      icon: 'construct',
     });
   if (can('Quality', 'view'))
     dept.push({
       route: 'Quality',
       title: 'Quality',
       subtitle: 'Inspections, checklists & NCRs',
-      icon: 'shield-checkmark-outline',
+      icon: 'shield-checkmark',
     });
   if (can('Machines', 'view'))
     dept.push({
       route: 'Machines',
       title: 'Machine shop',
       subtitle: 'Machine status, jobs & downtime',
-      icon: 'hardware-chip-outline',
+      icon: 'hardware-chip',
     });
   if (can('Quotations', 'view'))
     dept.push({
       route: 'Quotes',
       title: 'Quotations',
       subtitle: 'Sales quotes & confirmations',
-      icon: 'document-text-outline',
+      icon: 'document-text',
     });
 
   const groups: { label: string; items: ServiceItem[] }[] = [
@@ -180,22 +200,31 @@ export default function ServicesScreen() {
 
 function ServiceCard({ item, onPress }: { item: ServiceItem; onPress: () => void }) {
   const accent = accentFor(item.route);
+  const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
       accessibilityRole="button"
+      accessibilityLabel={`${item.title}. ${item.subtitle}`}
+      accessibilityHint="Opens the module"
     >
-      <Monogram label={item.title} seed={item.route} size={44} />
-      <View style={styles.cardText}>
-        <Text style={styles.cardTitle}>{item.title}</Text>
-        <Text style={styles.cardSub} numberOfLines={2}>
-          {item.subtitle}
-        </Text>
-      </View>
-      <View style={[styles.chevron, { backgroundColor: withAlpha(accent, 0.12) }]}>
-        <Ionicons name="chevron-forward" size={16} color={accent} />
-      </View>
+      <Animated.View style={[styles.cardInner, animatedStyle]}>
+        <View style={[styles.iconTile, { backgroundColor: withAlpha(accent, 0.13) }]}>
+          <Ionicons name={item.icon} size={22} color={accent} />
+        </View>
+        <View style={styles.cardText}>
+          <Text style={styles.cardTitle}>{item.title}</Text>
+          <Text style={styles.cardSub} numberOfLines={2}>
+            {item.subtitle}
+          </Text>
+        </View>
+        <View style={[styles.chevron, { backgroundColor: withAlpha(accent, 0.12) }]}>
+          <Ionicons name="chevron-forward" size={16} color={accent} />
+        </View>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -227,7 +256,19 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: spacing.md,
     marginBottom: spacing.md,
+  },
+  cardInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.md,
+  },
+  iconTile: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardPressed: { backgroundColor: colors.cardSoft, borderColor: colors.primary },
   cardText: { flex: 1 },

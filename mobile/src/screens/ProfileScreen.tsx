@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { api } from '../api/client';
@@ -35,20 +36,23 @@ export default function ProfileScreen() {
   }, [user?.permissions]);
 
   // Device/session list (AGENT.md §3). Best-effort: never blocks the screen.
-  useEffect(() => {
-    let alive = true;
-    api
-      .sessions()
-      .then((r) => {
-        if (alive) setSessions(r.items.filter((s) => s.active));
-      })
-      .catch(() => {
-        if (alive) setSessions([]);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [user?.id]);
+  // Refetches on focus so a session created on another device appears quickly.
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      api
+        .sessions()
+        .then((r) => {
+          if (alive) setSessions(r.items.filter((s) => s.active));
+        })
+        .catch(() => {
+          if (alive) setSessions([]);
+        });
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
 
   if (!user) return null;
 

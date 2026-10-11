@@ -24,7 +24,7 @@ import {
 import { colors, formatCurrency, formatDate, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
-  draft: colors.muted,
+  new: colors.info,
   confirmed: colors.ok,
   expired: colors.danger,
   converted: colors.primary,
@@ -249,7 +249,7 @@ export default function QuotesScreen() {
                 />
               ) : null}
 
-              {item.status === 'draft' ? (
+              {item.status !== 'confirmed' ? (
                 canApprove ? (
                   <Button
                     label="Confirm → production order"

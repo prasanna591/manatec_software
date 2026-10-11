@@ -27,6 +27,8 @@ export const colors = {
   dangerSoft: '#fee2e2',
   warn: '#b45309',
   warnSoft: '#fef3c7',
+  /** Alert text on dark surfaces (hero panel). warn is 2.7:1 on primaryDeep; this clears 3:1. */
+  warnOnDark: '#fbbf24',
   ok: '#15803d',
   okSoft: '#dcfce7',
   info: '#0369a1',
@@ -39,11 +41,9 @@ export const colors = {
   orangeSoft: '#ffedd5',
   pink: '#be185d',
   pinkSoft: '#fce7f3',
-  surface: '#fafafa',
   overlay: 'rgba(15, 23, 42, 0.45)',
-  /** Skeleton base + sheen. Reserved for loading placeholders, nothing else. */
+  /** Skeleton base for loading placeholders, nothing else. */
   skeleton: '#e2e8f0',
-  skeletonSheen: '#eef2f6',
   focusRing: '#1d4ed8',
 } as const;
 
@@ -56,6 +56,15 @@ export const spacing = {
   xxl: 32,
 } as const;
 
+/**
+ * Corner-radius scale. One scale, with one documented rule:
+ * - `lg`  (14)  — cards, stat tiles, large containers
+ * - `md`  (10)  — controls: inputs, buttons (incl. compact), options, steppers
+ * - `sm`  (6)   — small embedded chips (kbd, mini-badges)
+ * - `xl`  (20)  — hero panel
+ * - `pill`(999) — selection chips, badges, meter tracks
+ * Every surface follows this; do not introduce ad-hoc radii.
+ */
 export const radius = {
   sm: 6,
   md: 10,
@@ -200,18 +209,39 @@ export function formatCurrency(value: number): string {
  */
 export const NOT_SET = 'Not set';
 
+const IST_OFFSET_MIN = 330; // Asia/Kolkata (UTC+05:30)
+
+/**
+ * The backend stores every datetime as UTC but SQLite drops the offset, so
+ * `.isoformat()` emits naive strings like "2026-10-08T01:01:11.858191" with no
+ * "Z". `new Date()` would read those as device-local (5h30m off in India). Shift
+ * to IST here so all rendered times read the same on any device or timezone.
+ * Pure date strings ("2026-10-11") parse as UTC midnight and stay on the same day.
+ */
+function toIst(value: string): Date | null {
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(value);
+  const normalized = hasTz ? value : value.includes('T') ? `${value}Z` : value;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + IST_OFFSET_MIN * 60_000);
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return NOT_SET;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
+  const d = toIst(value);
+  if (!d) return value;
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return NOT_SET;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return `${formatDate(value)} · ${d.toLocaleTimeString('en-GB', {
+  const d = toIst(value);
+  if (!d) return value;
+  return `${d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })} · ${d.toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
   })}`;

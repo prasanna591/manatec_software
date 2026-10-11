@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -41,10 +41,16 @@ export default function CatalogScreen() {
 
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
 
   const load = useCallback(async () => {
     if (!canView) {
@@ -53,7 +59,7 @@ export default function CatalogScreen() {
     }
     try {
       setError(null);
-      const res = await api.catalogProducts(q);
+      const res = await api.catalogProducts(debouncedQ);
       setProducts(res.items);
     } catch (e) {
       setError(messageOf(e, 'Failed to load the catalogue'));
@@ -61,7 +67,7 @@ export default function CatalogScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [q, canView]);
+  }, [debouncedQ, canView]);
 
   useFocusEffect(
     useCallback(() => {

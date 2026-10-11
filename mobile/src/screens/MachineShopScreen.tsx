@@ -24,7 +24,7 @@ import {
   SuccessBanner,
   TextField,
 } from '../components/ui';
-import { colors, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<MachineStatus, string> = {
   running: colors.ok,
@@ -52,6 +52,7 @@ export default function MachineShopScreen() {
   const { can } = useAuth();
   const mayView = can('Machines', 'view');
   const mayEdit = can('Machines', 'edit');
+  const mayCreate = can('Machines', 'create');
 
   const [tab, setTab] = useState<'shop' | 'downtime'>('shop');
   const [machines, setMachines] = useState<Machine[]>([]);
@@ -317,6 +318,7 @@ export default function MachineShopScreen() {
             expanded={openId === item.id}
             busy={busyId === item.id}
             mayEdit={mayEdit}
+            mayCreate={mayCreate}
             onToggle={() => setOpenId((c) => (c === item.id ? null : item.id))}
             onStatus={(status) =>
               void run(
@@ -363,6 +365,7 @@ function MachineCard({
   expanded,
   busy,
   mayEdit,
+  mayCreate,
   onToggle,
   onStatus,
   onJob,
@@ -373,6 +376,7 @@ function MachineCard({
   expanded: boolean;
   busy: boolean;
   mayEdit: boolean;
+  mayCreate: boolean;
   onToggle: () => void;
   onStatus: (status: MachineStatus) => void;
   onJob: (jobRef: string, partNo: string, operator: string) => void;
@@ -385,6 +389,8 @@ function MachineCard({
   const [reason, setReason] = useState('machine_fault');
   const [note, setNote] = useState('');
   const [resolution, setResolution] = useState('');
+
+  const capable = mayEdit || mayCreate;
 
   return (
     <Card style={styles.card}>
@@ -437,11 +443,11 @@ function MachineCard({
         <Meter label="Tool life" value={machine.tool_life_pct} tone={colors.warn} />
       </View>
 
-      {!mayEdit ? null : expanded ? (
+      {!capable ? null : expanded ? (
         <View style={styles.expanded}>
           <Divider />
 
-          {machine.open_downtime ? (
+          {machine.open_downtime && mayEdit ? (
             <>
               <SectionHeader label="Clear the stop" />
               <TextField
@@ -460,9 +466,17 @@ function MachineCard({
                 disabled={!resolution.trim()}
                 onPress={() => onResolve(machine.open_downtime!.id, resolution.trim())}
               />
-              <SectionHeader label="Report a new stop" />
             </>
-          ) : (
+          ) : null}
+
+          {machine.open_downtime && !mayEdit && mayCreate ? (
+            <Text style={styles.note}>
+              {machine.code} has an open stop ({machine.open_downtime.reason_label} ·
+              {machine.open_downtime.minutes}m). A machines editor must clear it.
+            </Text>
+          ) : null}
+
+          {!machine.open_downtime && mayCreate ? (
             <>
               <SectionHeader label="Report downtime" />
               <View style={styles.filters}>
@@ -488,9 +502,12 @@ function MachineCard({
                 loading={busy}
                 onPress={() => onDown(reason, note.trim())}
               />
-              <SectionHeader label="Start a job" />
             </>
-          )}
+          ) : null}
+
+          {mayEdit ? (
+            <>
+              <SectionHeader label="Start a job" />
 
           <TextField
             label="Job reference"
@@ -521,16 +538,18 @@ function MachineCard({
           />
 
           <SectionHeader label="Set status" />
-          <View style={styles.filters}>
-            {(['idle', 'setup', 'maintenance', 'offline'] as const).map((s) => (
-              <Chip
-                key={s}
-                label={s}
-                active={machine.status === s}
-                onPress={() => onStatus(s)}
-              />
-            ))}
-          </View>
+              <View style={styles.filters}>
+                {(['idle', 'setup', 'maintenance', 'offline'] as const).map((s) => (
+                  <Chip
+                    key={s}
+                    label={s}
+                    active={machine.status === s}
+                    onPress={() => onStatus(s)}
+                  />
+                ))}
+              </View>
+            </>
+          ) : null}
 
           {machine.notes ? (
             <Text style={styles.note} numberOfLines={3}>
@@ -563,7 +582,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.dangerSoft,
-    borderRadius: 8,
+    borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     marginTop: spacing.md,
@@ -583,10 +602,10 @@ const styles = StyleSheet.create({
   reasonMinutes: { ...typography.caption, fontWeight: '700', color: colors.text },
   barTrack: {
     height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.bgSoft,
+    borderRadius: radius.pill,
+    backgroundColor: colors.border,
     overflow: 'hidden',
     marginVertical: 6,
   },
-  barFill: { height: '100%', borderRadius: 4 },
+  barFill: { height: '100%', borderRadius: radius.pill },
 });

@@ -7,7 +7,7 @@ write-back contract lands.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -201,6 +201,11 @@ def create_issue(db: Session, *, warehouse, issued_to, purpose, lines, actor) ->
 
 
 def create_request(db: Session, *, requester, department_id, purpose_ref, priority, required_date, lines, actor) -> MaterialRequest:
+    if required_date is not None and isinstance(required_date, str):
+        try:
+            required_date = date.fromisoformat(required_date[:10])
+        except ValueError:
+            raise ValueError("required_date must be a valid YYYY-MM-DD date")
     doc = MaterialRequest(
         req_no=next_no(db, "MRQ"), requester=requester, department_id=department_id,
         purpose_ref=purpose_ref, priority=priority,

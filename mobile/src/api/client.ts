@@ -44,6 +44,7 @@ import type {
   VisitCreateBody,
   VisitStatus,
   VisitSummary,
+  WorkflowTransition,
 } from './types';
 
 /** Stable error codes from backend/app/errors.py (AGENT.md §6). */
@@ -469,7 +470,9 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
   productionTransitions: (id: number) =>
-    request<{ current: string; allowed: string[] }>(`/production/orders/${id}/transitions`),
+    request<{ current: string; status: string; valid_transitions: WorkflowTransition[] }>(
+      `/production/orders/${id}/transitions`,
+    ),
 
   quotes: () => request<{ items: Quote[] }>('/quotes'),
   createQuote: (body: {
