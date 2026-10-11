@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.env
+.env.*
+
+# Generated databases — rebuild via the seed, never commit a live DB
+*.db
+*.sqlite
+*.sqlite3
+
+# Node (mobile/ and web/ also carry their own .gitignore)
+node_modules/
+dist/
+build/
+coverage/
+*.log
+npm-debug.log*
+
+# Expo
+.expo/
+web-build/
+
+# OS
+.DS_Store
+Thumbs.db
