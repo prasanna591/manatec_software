@@ -682,3 +682,27 @@ gets its own secret instead of sharing the committed one.
 - No screen imports the raw client except `ProfileScreen` (intentional).
 
 
+## Step 6.15 — Mobile end-to-end documentation
+
+`docs/mobile-app-pages.md` described every screen top-to-bottom but nothing about how
+the app is configured, boots, authenticates, caches, or ships. Added
+`docs/mobile-app.md` as the end-to-end guide for `mobile/`:
+
+- stack + versions, prerequisites, repo layout;
+- setup/run (`npx expo start --host lan`), scripts, `EXPO_PUBLIC_API_URL`;
+- API base resolution (the `hostFromUri` → `resolveApiBase` order and why web differs);
+- bootstrap/provider tree (`AppErrorBoundary` → `SafeAreaProvider` → `QueryProvider`
+  → `AuthProvider` → `RootNavigator`);
+- full auth/session lifecycle: storage keys, rotating refresh (single-flight, proactive
+  leeway, reactive 401 replay), failure classification (`network`/`auth`), the bootstrap
+  state table (incl. the offline-fallback branches), sign-out paths;
+- RBAC (`can`/`hasModule`/`anyAction`, `Module:action`, server is source of truth);
+- data layer: request pipeline + timeout, the `ApiError` status→code table, the endpoint
+  inventory by domain, React Query defaults + query-key registry + focus refetch, and
+  the AsyncStorage offline persistence (`CACHE_MAX_AGE`, `CACHE_BUSTER`);
+- navigation/deep links, motion/accessibility, testing, build/release via `expo export`
+  and EAS, a troubleshooting table, and where-to-change-things conventions.
+
+No code changed. Cross-links the existing page-by-page doc rather than duplicating it.
+
+
