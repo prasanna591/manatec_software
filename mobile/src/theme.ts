@@ -209,40 +209,49 @@ export function formatCurrency(value: number): string {
  */
 export const NOT_SET = 'Not set';
 
-const IST_OFFSET_MIN = 330; // Asia/Kolkata (UTC+05:30)
+const IST_ZONE = 'Asia/Kolkata';
 
 /**
  * The backend stores every datetime as UTC but SQLite drops the offset, so
  * `.isoformat()` emits naive strings like "2026-10-08T01:01:11.858191" with no
- * "Z". `new Date()` would read those as device-local (5h30m off in India). Shift
- * to IST here so all rendered times read the same on any device or timezone.
- * Pure date strings ("2026-10-11") parse as UTC midnight and stay on the same day.
+ * "Z". `new Date()` would read those as device-local (5h30m off in India), so
+ * re-attach "Z" to parse them as UTC. Formatting then pins the time zone to
+ * Asia/Kolkata via the Intl `timeZone` option, so the same wall-clock is shown
+ * on every device regardless of where it is. Pure date strings ("2026-10-11")
+ * parse as UTC midnight and stay on the same day in IST.
  */
-function toIst(value: string): Date | null {
+function parseUtc(value: string): Date | null {
   const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(value);
   const normalized = hasTz ? value : value.includes('T') ? `${value}Z` : value;
   const d = new Date(normalized);
   if (Number.isNaN(d.getTime())) return null;
-  return new Date(d.getTime() + IST_OFFSET_MIN * 60_000);
+  return d;
 }
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return NOT_SET;
-  const d = toIst(value);
+  const d = parseUtc(value);
   if (!d) return value;
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: IST_ZONE,
+  });
 }
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return NOT_SET;
-  const d = toIst(value);
+  const d = parseUtc(value);
   if (!d) return value;
   return `${d.toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    timeZone: IST_ZONE,
   })} · ${d.toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: IST_ZONE,
   })}`;
 }

@@ -10,7 +10,7 @@ import Constants from 'expo-constants';
  * so reusing it would send every request to the dev server instead of the API.
  * Override with EXPO_PUBLIC_API_URL when needed.
  */
-function hostFromUri(uri: string | undefined | null): string | null {
+export function hostFromUri(uri: string | undefined | null): string | null {
   if (!uri) return null;
   const stripped = uri.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '');
   const hostPort = stripped.split('/')[0];
@@ -21,7 +21,7 @@ function hostFromUri(uri: string | undefined | null): string | null {
   return host;
 }
 
-function resolveApiBase(): string {
+export function resolveApiBase(): string {
   const override = process.env.EXPO_PUBLIC_API_URL;
   if (override) return override.replace(/\/$/, '');
 

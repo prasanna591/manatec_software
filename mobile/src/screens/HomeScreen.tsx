@@ -34,7 +34,7 @@ function greeting(): string {
 const isOpen = (t: Task) => t.status === 'open' || t.status === 'in_progress';
 
 function HomeScreen() {
-  const { user, can, signOut } = useAuth();
+  const { user, can, signOut, offline, reconnect } = useAuth();
   const navigation = useNavigation<any>();
   const isManager = can('Dashboard', 'export');
 
@@ -141,7 +141,22 @@ function HomeScreen() {
         </View>
       </View>
 
-      {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+      {offline ? (
+        <Pressable
+          style={styles.offlineStrip}
+          onPress={() => void reconnect()}
+          accessibilityRole="button"
+          accessibilityLabel="Offline. Showing saved data. Tap to retry."
+          {...ripple('#ffffff')}
+        >
+          <Ionicons name="cloud-offline-outline" size={16} color="#ffffff" />
+          <Text style={styles.offlineText}>
+            Offline — showing saved data. Tap to retry.
+          </Text>
+        </Pressable>
+      ) : null}
+
+      {error && !offline ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
 
       <SectionHeader label={current ? 'In progress' : 'Your work'} />
       <Card style={styles.card}>
@@ -373,6 +388,17 @@ const styles = StyleSheet.create({
   kpiAlert: { color: colors.warnOnDark },
   kpiLabel: { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   card: { marginBottom: spacing.md },
+  offlineStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.warn,
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
+  },
+  offlineText: { color: '#ffffff', fontSize: 12, fontWeight: '700', flex: 1 },
   taskTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   cardTitle: { ...typography.body, fontWeight: '700', fontSize: 15, flex: 1 },
   cardBody: { ...typography.bodyMuted, marginTop: 6 },

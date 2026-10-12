@@ -594,4 +594,50 @@ system with the login hero.
 - `mobile && npx tsc --noEmit` → clean.
 - `npx expo export --platform android` → bundled **941 modules** cleanly.
 
+## Step 6.13 — Offline resilience, mobile unit tests, IST formatter fix
+
+### Offline resilience
+
+Two gaps meant a dropped LAN (shop-floor tablet loses Wi-Fi / router off) either
+logged the user out or blanked every screen:
+
+- **Cold start logged you out.** `bootstrap` called `ensureAccessToken()`; when the
+  refresh request could not reach the API it returned `false` and the flow ran
+  `clearSession()` → login screen. The OfflineGate was effectively unreachable.
+  Now `client.ts` records *why* a refresh failed (`getLastRefreshFailure()` →
+  `'network' | 'auth' | null`), and `AuthContext` keeps the stored session when the
+  failure was a network drop **and** a cached profile exists — entering the app in
+  an `offline` state instead of clearing the session. A token the server actually
+  rejected (`'auth'`) still signs out.
+- **No data survived a restart.** The user profile is now cached in AsyncStorage
+  (`auth/profileCache.ts`; AsyncStorage rather than SecureStore because a long
+  permission list can exceed SecureStore's per-value ceiling), and the React Query
+  cache is persisted with `createAsyncStoragePersister` + `PersistQueryClientProvider`
+  (`api/persister.ts`, `api/queryClient.ts` `CACHE_MAX_AGE` = 24 h, `gcTime` raised
+  to match). Successful queries are persisted; mutations are never replayed.
+  `TasksScreen` and `ProductionScreen` (the two React Query consumers) now show
+  last-known data while the API is unreachable.
+- **Indicator:** `HomeScreen` renders an amber "Offline — showing saved data. Tap
+  to retry." strip (calls `reconnect`) and suppresses the redundant generic error
+  banner while offline. `offline` is exposed on the auth context for other screens.
+
+### Unit tests + formatter fix
+
+- Added jest infrastructure (`jest-expo` preset, `test`/`test:watch`/`typecheck`
+  scripts, `types:["jest"]`) and suites under `mobile/__tests__/`:
+  `permissions.test.ts`, `theme.test.ts`, `config.test.ts` (with an `expo-constants`
+  mock for a deterministic host), `profileCache.test.ts` (AsyncStorage jest mock).
+  `hostFromUri`/`resolveApiBase` are now exported for testing.
+- **Bug:** `formatDateTime` double-shifted time on an IST device — it appended `Z`
+  (correct) *and* added +330 min, then `toLocale*` converted to IST a second time
+  (e.g. `01:01Z` rendered `12:01` instead of `06:31`). Fixed by dropping the manual
+  offset (`toIst` → `parseUtc`) and passing `timeZone: 'Asia/Kolkata'` to every
+  `toLocale*` call, making rendering device-agnostic.
+
+### Verified
+
+- `mobile && npx jest` → **33 passed** (4 suites).
+- `mobile && npx tsc --noEmit` → clean.
+- `npx expo export --platform android` → bundled **958 modules** cleanly.
+
 

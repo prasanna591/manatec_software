@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import {
   api,
   ApiError,
+  getLastRefreshFailure,
   getRefreshToken,
   setAccessToken,
   setRefreshToken,
@@ -11,6 +12,7 @@ import {
 } from '../api/client';
 import type { LoginResponse, UserProfile } from '../api/types';
 import { storage } from './storage';
+import { cacheProfile, clearCachedProfile, readCachedProfile } from './profileCache';
 import {
   anyAction,
   can as canPerm,
@@ -24,7 +26,11 @@ const REFRESH_KEY = 'manatec.refresh_token';
 async function clearSession(): Promise<void> {
   setAccessToken(null);
   setRefreshToken(null);
-  await Promise.all([storage.remove(TOKEN_KEY), storage.remove(REFRESH_KEY)]);
+  await Promise.all([
+    storage.remove(TOKEN_KEY),
+    storage.remove(REFRESH_KEY),
+    clearCachedProfile(),
+  ]);
 }
 
 interface AuthContextValue {
@@ -32,6 +38,12 @@ interface AuthContextValue {
   initializing: boolean;
   signingIn: boolean;
   authError: string | null;
+  /**
+   * True when the session was restored from cache because the API was
+   * unreachable. Screens may show an "offline" hint; mutations still require
+   * the server.
+   */
+  offline: boolean;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Revoke every session on all devices, then clear locally (AGENT.md §3). */
@@ -53,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
 
   const bootstrap = useCallback(async () => {
     setInitializing(true);
@@ -70,11 +83,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (!(await api.ensureAccessToken())) {
+          // A refresh failed. If the API was merely unreachable and we have a
+          // cached profile, keep the session and enter offline; a token the
+          // server actually rejected still signs out.
+          const cached = await readCachedProfile();
+          if (cached && getLastRefreshFailure() === 'network') {
+            setUser(cached);
+            setOffline(true);
+            return;
+          }
           await clearSession();
           setUser(null);
           return;
         }
-        setUser(await api.me());
+        const me = await api.me();
+        await cacheProfile(me);
+        setUser(me);
+        setOffline(false);
       })();
 
       await Promise.race([
@@ -84,10 +109,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ),
       ]);
     } catch (e) {
+      // Any unreachable-API path prefers the cached session over a dead login.
       if (e instanceof Error && e.message === 'Bootstrap timeout') {
-        setAuthError('Unable to reach the server. Please check your connection.');
+        const cached = await readCachedProfile();
+        if (cached) {
+          setUser(cached);
+          setOffline(true);
+        } else {
+          setAuthError('Unable to reach the server. Please check your connection.');
+        }
       } else if (e instanceof ApiError && e.status === 0) {
-        setAuthError(e.message);
+        const cached = await readCachedProfile();
+        if (cached) {
+          setUser(cached);
+          setOffline(true);
+        } else {
+          setAuthError(e.message);
+        }
       } else {
         await clearSession();
         setUser(null);
@@ -112,7 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         storage.set(TOKEN_KEY, res.access_token),
         storage.set(REFRESH_KEY, res.refresh_token),
       ]);
+      await cacheProfile(res.user);
       setUser(res.user);
+      setOffline(false);
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Sign in failed');
       throw e;
@@ -128,6 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearSession();
     setUser(null);
     setAuthError(null);
+    setOffline(false);
   }, []);
 
   const signOutAll = useCallback(async () => {
@@ -139,11 +180,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearSession();
     setUser(null);
     setAuthError(null);
+    setOffline(false);
   }, []);
 
   const invalidate = useCallback(async () => {
     await clearSession();
     setUser(null);
+    setOffline(false);
   }, []);
 
   // Any 401 from the API drops straight to the login screen, so screens never
@@ -169,6 +212,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       initializing,
       signingIn,
       authError,
+      offline,
       signIn,
       signOut,
       signOutAll,
@@ -178,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasModule: (module) => hasModulePerm(user, module),
       canAny: (module) => anyAction(user, module),
     }),
-    [user, initializing, signingIn, authError, signIn, signOut, signOutAll, bootstrap, invalidate],
+    [user, initializing, signingIn, authError, offline, signIn, signOut, signOutAll, bootstrap, invalidate],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

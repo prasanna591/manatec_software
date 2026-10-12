@@ -118,6 +118,17 @@ let onUnauthorized: (() => void) | null = null;
 let onTokensRefreshed: ((access: string, refresh: string) => void) | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 
+/**
+ * Why the last refresh attempt failed, so the auth shell can tell a transient
+ * network drop (serve the cached session) from a dead token (sign out). `null`
+ * after a success.
+ */
+let lastRefreshFailure: 'network' | 'auth' | null = null;
+
+export function getLastRefreshFailure(): 'network' | 'auth' | null {
+  return lastRefreshFailure;
+}
+
 export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
@@ -188,7 +199,10 @@ function secondsUntilExpiry(token: string): number {
  * request, and a failure is not retried, so a dead refresh token cannot loop.
  */
 async function refreshAccessToken(): Promise<boolean> {
-  if (!refreshToken) return false;
+  if (!refreshToken) {
+    lastRefreshFailure = 'auth';
+    return false;
+  }
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
@@ -197,14 +211,25 @@ async function refreshAccessToken(): Promise<boolean> {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ refresh_token: refreshToken }),
         });
-        if (!res.ok) return false;
+        if (!res.ok) {
+          // 5xx/503 is the server being unreachable-ish; anything else (401)
+          // means the refresh token itself is no longer valid.
+          lastRefreshFailure = res.status >= 500 ? 'network' : 'auth';
+          return false;
+        }
         const body = (await res.json()) as { access_token?: string; refresh_token?: string };
-        if (!body.access_token) return false;
+        if (!body.access_token) {
+          lastRefreshFailure = 'auth';
+          return false;
+        }
         accessToken = body.access_token;
         if (body.refresh_token) refreshToken = body.refresh_token;
         onTokensRefreshed?.(body.access_token, refreshToken as string);
+        lastRefreshFailure = null;
         return true;
       } catch {
+        // fetch threw: DNS/timeout/connection refused — treat as offline.
+        lastRefreshFailure = 'network';
         return false;
       } finally {
         refreshInFlight = null;
