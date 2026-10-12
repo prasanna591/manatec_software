@@ -1,10 +1,17 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Animated, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { Visit, VisitCloseBody, VisitStatus, VisitSummary } from '../api/types';
+import {
+  useAddVisitNote,
+  useBuyerTracking,
+  useCloseVisit,
+  useCreateVisit,
+  useMoveVisit,
+  useVisits,
+  useVisitSummary,
+} from '../api/hooks';
+import type { Visit, VisitCloseBody, VisitStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { canGrant } from '../auth/permissions';
 import { messageOf } from '../auth/session';
@@ -26,6 +33,7 @@ import {
   SuccessBanner,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { usePressFeedback } from '../motion';
 import { colors, formatDate, formatDateTime, radius, spacing, typography } from '../theme';
 
@@ -63,40 +71,31 @@ export default function VisitsScreen() {
   const mayTrack = can('BuyerTracking', 'view');
 
   const [scope, setScope] = useState<'open' | 'mine' | 'all'>('open');
-  const [rows, setRows] = useState<Visit[]>([]);
-  const [summary, setSummary] = useState<VisitSummary | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [closingId, setClosingId] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    if (!mayView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const [list, sum] = await Promise.all([api.visits({ scope }), api.visitSummary()]);
-      setRows(list);
-      setSummary(sum);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load visits'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [mayView, scope]);
+  const visitsQuery = useVisits({ scope }, { enabled: mayView });
+  const summaryQuery = useVisitSummary({ enabled: mayView });
+  const moveVisit = useMoveVisit();
+  const closeVisit = useCloseVisit();
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const rows = visitsQuery.data ?? [];
+  const summary = summaryQuery.data ?? null;
+
+  // Skeleton only for the very first load; later refetches drive the pull spinner.
+  const loading = visitsQuery.isLoading || summaryQuery.isLoading;
+  const refreshing = !loading && (visitsQuery.isFetching || summaryQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    setError(null);
+    void Promise.all([visitsQuery.refetch(), summaryQuery.refetch()]);
+  }, [visitsQuery.refetch, summaryQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
 
   /** Advance a visit to the next state the API offers, then reload. */
   const advance = useCallback(
@@ -104,16 +103,16 @@ export default function VisitsScreen() {
       setBusyId(visit.id);
       setError(null);
       try {
-        await api.moveVisit(visit.id, to);
+        await moveVisit.mutateAsync({ id: visit.id, to });
         setFlash(`${visit.visit_no} → ${to.replace(/_/g, ' ')}`);
-        await load();
+        await refresh();
       } catch (e) {
         setError(messageOf(e, 'Could not update the visit'));
       } finally {
         setBusyId(null);
       }
     },
-    [load],
+    [moveVisit, refresh],
   );
 
   /** Records the outcome, which the API requires before a visit can complete. */
@@ -122,17 +121,17 @@ export default function VisitsScreen() {
       setBusyId(visit.id);
       setError(null);
       try {
-        const done = await api.closeVisit(visit.id, body);
+        const done = await closeVisit.mutateAsync({ id: visit.id, body });
         setClosingId(null);
         setFlash(`${done.visit_no} closed`);
-        await load();
+        await refresh();
       } catch (e) {
         setError(messageOf(e, 'Could not close the visit'));
       } finally {
         setBusyId(null);
       }
     },
-    [load],
+    [closeVisit, refresh],
   );
 
   // Expanding only reveals the actions the API already offered in `valid_transitions`,
@@ -141,13 +140,21 @@ export default function VisitsScreen() {
     setExpanded((current) => (current === visit.id ? null : visit.id));
   }, []);
 
+  const errorMessage =
+    error ??
+    visitsQuery.error?.message ??
+    summaryQuery.error?.message ??
+    moveVisit.error?.message ??
+    closeVisit.error?.message ??
+    null;
+
   if (!mayView) return <AccessDenied module="Visits" action="view" />;
   if (loading) return <ListSkeleton rows={5} label="Loading visits" />;
 
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {errorMessage ? <ErrorBanner message={errorMessage} onRetry={() => void refresh()} /> : null}
         {flash ? <SuccessBanner message={flash} /> : null}
       </View>
 
@@ -159,10 +166,7 @@ export default function VisitsScreen() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={refresh}
           />
         }
         ListHeaderComponent={
@@ -227,7 +231,7 @@ export default function VisitsScreen() {
                 onDone={async (no) => {
                   setShowForm(false);
                   setFlash(`${no} raised`);
-                  await load();
+                  await refresh();
                 }}
                 onError={setError}
               />
@@ -417,22 +421,19 @@ function AddNote({
   onError: (message: string) => void;
 }) {
   const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const addNote = useAddVisitNote();
 
   const submit = useCallback(async () => {
     if (!body.trim()) return;
-    setBusy(true);
     try {
-      await api.addVisitNote(visitId, body.trim());
+      await addNote.mutateAsync({ id: visitId, body: body.trim() });
       setBody('');
       setSaved(true);
     } catch (e) {
       onError(messageOf(e, 'Could not add the note'));
-    } finally {
-      setBusy(false);
     }
-  }, [body, onError, visitId]);
+  }, [addNote, body, onError, visitId]);
 
   return (
     <View style={styles.noteBlock}>
@@ -447,7 +448,7 @@ function AddNote({
         }}
       />
       <Row gap={spacing.md}>
-        <Button label={saved ? 'Note added' : 'Save note'} compact disabled={disabled || busy} onPress={submit} />
+        <Button label={saved ? 'Note added' : 'Save note'} compact disabled={disabled || addNote.isPending} onPress={submit} />
       </Row>
     </View>
   );
@@ -459,28 +460,22 @@ function AddNote({
  * knows the role has it.
  */
 function BuyerTrackingPanel({ onError }: { onError: (message: string) => void }) {
-  const [rows, setRows] = useState<Visit[]>([]);
-  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(true);
+  const buyersQuery = useBuyerTracking();
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    try {
-      setRows(await api.buyerTracking());
-    } catch (e) {
-      onError(messageOf(e, 'Could not load buyer tracking'));
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    if (buyersQuery.error) {
+      onError(messageOf(buyersQuery.error, 'Could not load buyer tracking'));
     }
-  }, [onError]);
+  }, [buyersQuery.error, onError]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const refreshBuyers = useCallback(() => {
+    void buyersQuery.refetch();
+  }, [buyersQuery.refetch]);
 
-  const enRoute = rows.filter((v) => v.status === 'on_the_way');
+  useRefreshOnFocus(refreshBuyers);
+
+  const enRoute = (buyersQuery.data ?? []).filter((v) => v.status === 'on_the_way');
 
   return (
     <View style={styles.tracker}>
@@ -575,16 +570,15 @@ function RaiseVisitForm({
   const [time, setTime] = useState('10:00');
   const [food, setFood] = useState<Visit['food_arrangement']>('none');
   const [transport, setTransport] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const createVisit = useCreateVisit();
 
   const submit = useCallback(async () => {
     if (!name.trim()) {
       onError('Visitor name is required.');
       return;
     }
-    setBusy(true);
     try {
-      const created = await api.createVisit({
+      const created = await createVisit.mutateAsync({
         visit_type: type,
         visitor_name: name.trim(),
         company: company.trim(),
@@ -600,10 +594,8 @@ function RaiseVisitForm({
       await onDone(created.visit_no);
     } catch (e) {
       onError(messageOf(e, 'Could not raise the visit'));
-    } finally {
-      setBusy(false);
     }
-  }, [company, contact, date, food, hostUserId, name, onDone, onError, purpose, requirement, time, transport, type]);
+  }, [company, contact, createVisit, date, food, hostUserId, name, onDone, onError, purpose, requirement, time, transport, type]);
 
   return (
     <Card level={2} style={styles.form}>
@@ -680,7 +672,7 @@ function RaiseVisitForm({
         active={transport}
         onPress={() => setTransport((t) => !t)}
       />
-      <Button label="Raise visit" loading={busy} onPress={submit} style={styles.submit} />
+      <Button label="Raise visit" loading={createVisit.isPending} onPress={submit} style={styles.submit} />
     </Card>
   );
 }

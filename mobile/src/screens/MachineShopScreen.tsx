@@ -1,12 +1,18 @@
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { DowntimeAnalytics, Machine, MachineStatus, MachineSummary } from '../api/types';
+import {
+  useAssignMachineJob,
+  useDowntimeAnalytics,
+  useMachineSummary,
+  useMachines,
+  useReportDowntime,
+  useResolveDowntime,
+  useSetMachineStatus,
+} from '../api/hooks';
+import type { Machine, MachineStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { messageOf } from '../auth/session';
 import {
   AccessDenied,
   Badge,
@@ -24,6 +30,7 @@ import {
   SuccessBanner,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { colors, radius, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<MachineStatus, string> = {
@@ -55,74 +62,72 @@ export default function MachineShopScreen() {
   const mayCreate = can('Machines', 'create');
 
   const [tab, setTab] = useState<'shop' | 'downtime'>('shop');
-  const [machines, setMachines] = useState<Machine[]>([]);
-  const [summary, setSummary] = useState<MachineSummary | null>(null);
-  const [analytics, setAnalytics] = useState<DowntimeAnalytics | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    if (!mayView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const [list, sum, down] = await Promise.all([
-        api.machines(),
-        api.machineSummary(),
-        api.downtimeAnalytics(30),
-      ]);
-      setMachines(list);
-      setSummary(sum);
-      setAnalytics(down);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load the machine shop'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [mayView]);
+  const machinesQuery = useMachines(undefined, { enabled: mayView });
+  const summaryQuery = useMachineSummary({ enabled: mayView });
+  const analyticsQuery = useDowntimeAnalytics(30, { enabled: mayView });
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const machines = machinesQuery.data ?? [];
+  const summary = summaryQuery.data ?? null;
+  const analytics = analyticsQuery.data ?? null;
+
+  const loading =
+    machinesQuery.isLoading || summaryQuery.isLoading || analyticsQuery.isLoading;
+  const refreshing =
+    !loading &&
+    (machinesQuery.isFetching || summaryQuery.isFetching || analyticsQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    void Promise.all([
+      machinesQuery.refetch(),
+      summaryQuery.refetch(),
+      analyticsQuery.refetch(),
+    ]);
+  }, [machinesQuery.refetch, summaryQuery.refetch, analyticsQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
+
+  const setMachineStatus = useSetMachineStatus();
+  const assignMachineJob = useAssignMachineJob();
+  const reportDowntime = useReportDowntime();
+  const resolveDowntime = useResolveDowntime();
+
+  const error =
+    machinesQuery.error?.message ??
+    summaryQuery.error?.message ??
+    analyticsQuery.error?.message ??
+    setMachineStatus.error?.message ??
+    assignMachineJob.error?.message ??
+    reportDowntime.error?.message ??
+    resolveDowntime.error?.message ??
+    null;
 
   /** Every mutation goes through here so a failure surfaces once, not per control. */
   const run = useCallback(
     async (id: number, fn: () => Promise<unknown>, done: string) => {
       setBusyId(id);
-      setError(null);
       try {
         await fn();
         setFlash(done);
-        await load();
-      } catch (e) {
-        setError(messageOf(e, 'Action failed'));
+      } catch {
       } finally {
         setBusyId(null);
       }
     },
-    [load],
+    [],
   );
 
   if (!mayView) return <AccessDenied module="Machines" action="view" />;
   if (loading) return <ListSkeleton rows={5} label="Loading the machine shop" />;
 
-  const refresh = (
+  const refreshControl = (
     <RefreshControl
       refreshing={refreshing}
       tintColor={colors.primary}
-      onRefresh={() => {
-        setRefreshing(true);
-        void load();
-      }}
+      onRefresh={() => void refresh()}
     />
   );
 
@@ -141,14 +146,14 @@ export default function MachineShopScreen() {
     return (
       <View style={styles.screen}>
         <View style={styles.bannerWrap}>
-          {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+          {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
           {flash ? <SuccessBanner message={flash} /> : null}
         </View>
         <FlatList
           data={analytics?.by_machine ?? []}
           keyExtractor={(m) => String(m.machine_id)}
           contentContainerStyle={styles.list}
-          refreshControl={refresh}
+          refreshControl={refreshControl}
           ListHeaderComponent={
             <>
               {tabSwitcher}
@@ -267,7 +272,7 @@ export default function MachineShopScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
         {flash ? <SuccessBanner message={flash} /> : null}
       </View>
 
@@ -275,7 +280,7 @@ export default function MachineShopScreen() {
         data={machines}
         keyExtractor={(m) => String(m.id)}
         contentContainerStyle={styles.list}
-        refreshControl={refresh}
+        refreshControl={refreshControl}
         ListHeaderComponent={
           <>
             {tabSwitcher}
@@ -323,7 +328,7 @@ export default function MachineShopScreen() {
             onStatus={(status) =>
               void run(
                 item.id,
-                () => api.setMachineStatus(item.id, status),
+                () => setMachineStatus.mutateAsync({ id: item.id, status }),
                 `${item.code} set to ${status}`,
               )
             }
@@ -331,10 +336,13 @@ export default function MachineShopScreen() {
               void run(
                 item.id,
                 () =>
-                  api.assignMachineJob(item.id, {
-                    job_ref: ref,
-                    part_no: part,
-                    operator_name: operator,
+                  assignMachineJob.mutateAsync({
+                    id: item.id,
+                    body: {
+                      job_ref: ref,
+                      part_no: part,
+                      operator_name: operator,
+                    },
                   }),
                 `${item.code} running ${ref}`,
               )
@@ -342,14 +350,14 @@ export default function MachineShopScreen() {
             onDown={(reason, note) =>
               void run(
                 item.id,
-                () => api.reportDowntime(item.id, reason, note),
+                () => reportDowntime.mutateAsync({ id: item.id, reason, note }),
                 `${item.code} marked down`,
               )
             }
             onResolve={(stopId, resolution) =>
               void run(
                 item.id,
-                () => api.resolveDowntime(stopId, { resolution }),
+                () => resolveDowntime.mutateAsync({ stopId, body: { resolution } }),
                 `${item.code} back in service`,
               )
             }

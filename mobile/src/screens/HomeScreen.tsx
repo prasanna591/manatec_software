@@ -1,12 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { DashboardKpis, Notification, Task } from '../api/types';
+import { useDashboardOverview, useMyTasks, useNotifications } from '../api/hooks';
+import type { Task } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { isSessionExpired, messageOf } from '../auth/session';
 import {
   Badge,
   Button,
@@ -18,6 +17,7 @@ import {
   ScreenSkeleton,
   SectionHeader,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { ripple, usePressFeedback } from '../motion';
 import { colors, formatDate, radius, spacing, tabularNums, typography, withAlpha } from '../theme';
 import { setUnread } from '../unread';
@@ -34,46 +34,43 @@ function greeting(): string {
 const isOpen = (t: Task) => t.status === 'open' || t.status === 'in_progress';
 
 function HomeScreen() {
-  const { user, can, signOut, offline, reconnect } = useAuth();
+  const { user, can, offline, reconnect } = useAuth();
   const navigation = useNavigation<any>();
   const isManager = can('Dashboard', 'export');
 
-  const [kpis, setKpis] = useState<DashboardKpis | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [alerts, setAlerts] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const overviewQuery = useDashboardOverview();
+  const tasksQuery = useMyTasks();
+  const notificationsQuery = useNotifications(true);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const [overview, myTasks, notifications] = await Promise.all([
-        api.dashboardOverview(),
-        api.myTasks(),
-        api.notifications(true),
-      ]);
-      setKpis(overview.kpis);
-      setTasks(myTasks);
-      setAlerts(notifications);
-      setUnread(notifications.length);
-    } catch (e) {
-      if (isSessionExpired(e)) {
-        void signOut();
-        return;
-      }
-      setError(messageOf(e, 'Failed to load your dashboard'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [signOut]);
+  const kpis = overviewQuery.data?.kpis ?? null;
+  const tasks = tasksQuery.data ?? [];
+  const alerts = notificationsQuery.data ?? [];
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useEffect(() => {
+    setUnread(alerts.length);
+  }, [alerts.length]);
+
+  // Skeleton only for the very first load; later refetches drive the pull spinner.
+  const loading = overviewQuery.isLoading || tasksQuery.isLoading || notificationsQuery.isLoading;
+  const refreshing =
+    !loading &&
+    (overviewQuery.isFetching || tasksQuery.isFetching || notificationsQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    void Promise.all([
+      overviewQuery.refetch(),
+      tasksQuery.refetch(),
+      notificationsQuery.refetch(),
+    ]);
+  }, [overviewQuery.refetch, tasksQuery.refetch, notificationsQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
+
+  const error =
+    overviewQuery.error?.message ??
+    tasksQuery.error?.message ??
+    notificationsQuery.error?.message ??
+    null;
 
   if (loading) return <ScreenSkeleton label="Loading your dashboard" tiles={4} cards={2} />;
 
@@ -93,10 +90,7 @@ function HomeScreen() {
         <RefreshControl
           refreshing={refreshing}
           tintColor={colors.primary}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
+          onRefresh={refresh}
         />
       }
     >
@@ -156,7 +150,7 @@ function HomeScreen() {
         </Pressable>
       ) : null}
 
-      {error && !offline ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+      {error && !offline ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
       <SectionHeader label={current ? 'In progress' : 'Your work'} />
       <Card style={styles.card}>

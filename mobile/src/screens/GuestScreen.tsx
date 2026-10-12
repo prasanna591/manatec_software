@@ -1,12 +1,9 @@
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { GuestVisit } from '../api/types';
+import { useGuests, useGuestAdmit, useGuestCheckout, useGuestRegister } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
-import { messageOf } from '../auth/session';
 import {
   Badge,
   Button,
@@ -19,6 +16,7 @@ import {
   SectionHeader,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
 import { colors, formatDateTime, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
@@ -39,42 +37,38 @@ export default function GuestScreen() {
   const { user, can } = useAuth();
   const isSecurity = can('Guests', 'approve');
 
-  const [visits, setVisits] = useState<GuestVisit[]>([]);
   const [filter, setFilter] = useState<string | undefined>(undefined);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', purpose: '', host: '' });
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      setVisits(await api.guests(filter));
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load visitors'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [filter]);
+  const {
+    data: visits = [],
+    isLoading: loading,
+    isFetching: refreshing,
+    error: queryError,
+    refetch: refresh,
+  } = useGuests(filter);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useRefreshOnFocus(refresh);
+
+  const guestRegister = useGuestRegister();
+  const guestAdmit = useGuestAdmit();
+  const guestCheckout = useGuestCheckout();
+
+  const mutationError = guestRegister.error ?? guestAdmit.error ?? guestCheckout.error ?? null;
+  const error = queryError?.message ?? mutationError?.message ?? formError;
 
   const register = useCallback(async () => {
     if (!form.name.trim()) {
-      setError('Visitor name is required.');
+      setFormError('Visitor name is required.');
       return;
     }
     setBusy(true);
-    setError(null);
+    setFormError(null);
     try {
-      await api.guestRegister({
+      await guestRegister.mutateAsync({
         visitor_name: form.name.trim(),
         phone: form.phone.trim(),
         purpose: form.purpose.trim(),
@@ -82,28 +76,36 @@ export default function GuestScreen() {
       });
       setForm({ name: '', phone: '', purpose: '', host: '' });
       setShowForm(false);
-      await load();
-    } catch (e) {
-      setError(messageOf(e, 'Could not register the visit'));
+    } catch {
     } finally {
       setBusy(false);
     }
-  }, [form, load]);
+  }, [form, guestRegister]);
 
-  const act = useCallback(
-    async (fn: () => Promise<GuestVisit>) => {
+  const admit = useCallback(
+    async (id: number) => {
       setBusy(true);
-      setError(null);
       try {
-        await fn();
-        await load();
-      } catch (e) {
-        setError(messageOf(e, 'Action failed'));
+        await guestAdmit.mutateAsync(id);
+      } catch {
       } finally {
         setBusy(false);
       }
     },
-    [load],
+    [guestAdmit],
+  );
+
+  const checkout = useCallback(
+    async (id: number) => {
+      setBusy(true);
+      try {
+        await guestCheckout.mutateAsync(id);
+      } catch {
+      } finally {
+        setBusy(false);
+      }
+    },
+    [guestCheckout],
   );
 
   if (loading) return <ScreenSkeleton label="Loading visitor log" rows={6} />;
@@ -113,7 +115,7 @@ export default function GuestScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
         <Button
           label={showForm ? 'Cancel' : '+ Register visitor'}
           variant={showForm ? 'secondary' : 'primary'}
@@ -137,10 +139,7 @@ export default function GuestScreen() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={() => void refresh()}
           />
         }
         ListHeaderComponent={
@@ -179,7 +178,7 @@ export default function GuestScreen() {
                   onChangeText={(v) => setForm({ ...form, host: v })}
                   placeholder={user?.employee?.name ?? user?.username ?? 'Your name'}
                 />
-                <Button label="Register visit" onPress={register} loading={busy} />
+                <Button label="Register visit" onPress={register} loading={busy || guestRegister.isPending} />
               </Card>
             ) : null}
 
@@ -241,7 +240,8 @@ export default function GuestScreen() {
                 compact
                 style={styles.action}
                 disabled={busy}
-                onPress={() => void act(() => api.guestAdmit(item.id))}
+                loading={guestAdmit.isPending}
+                onPress={() => void admit(item.id)}
               />
             ) : null}
             {isSecurity && item.status === 'admitted' ? (
@@ -250,7 +250,8 @@ export default function GuestScreen() {
                 compact
                 style={styles.action}
                 disabled={busy}
-                onPress={() => void act(() => api.guestCheckout(item.id))}
+                loading={guestCheckout.isPending}
+                onPress={() => void checkout(item.id)}
               />
             ) : null}
             {item.status === 'pending' && !isSecurity ? (

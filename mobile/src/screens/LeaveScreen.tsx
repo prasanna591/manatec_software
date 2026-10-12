@@ -1,11 +1,16 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { LeaveBalanceItem, LeaveRequest } from '../api/types';
-import { messageOf } from '../auth/session';
+import {
+  useLeaveApply,
+  useLeaveApprovals,
+  useLeaveApprove,
+  useLeaveBalances,
+  useLeaveMy,
+  useLeaveReject,
+} from '../api/hooks';
+import type { LeaveRequest } from '../api/types';
 import {
   Badge,
   Button,
@@ -17,6 +22,7 @@ import {
   SectionHeader,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { colors, spacing, typography } from '../theme';
 
 const TYPES = [
@@ -62,76 +68,71 @@ function daysBetween(from: string, to: string): number | null {
 }
 
 export default function LeaveScreen() {
-  const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
-  const [mine, setMine] = useState<LeaveRequest[]>([]);
-  const [approvals, setApprovals] = useState<LeaveRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const balancesQuery = useLeaveBalances();
+  const mineQuery = useLeaveMy();
+  const approvalsQuery = useLeaveApprovals();
+
+  const applyLeave = useLeaveApply();
+  const approveLeave = useLeaveApprove();
+  const rejectLeave = useLeaveReject();
+
   const [form, setForm] = useState<Form | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      const [b, m, a] = await Promise.all([api.leaveBalances(), api.leaveMy(), api.leaveApprovals()]);
-      setBalances(b.items);
-      setMine(m);
-      setApprovals(a);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load leave data'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const balances = balancesQuery.data?.items ?? [];
+  const mine = mineQuery.data ?? [];
+  const approvals = approvalsQuery.data ?? [];
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const loading = balancesQuery.isLoading || mineQuery.isLoading || approvalsQuery.isLoading;
+  const refreshing =
+    !loading &&
+    (balancesQuery.isFetching || mineQuery.isFetching || approvalsQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    void Promise.all([balancesQuery.refetch(), mineQuery.refetch(), approvalsQuery.refetch()]);
+  }, [balancesQuery.refetch, mineQuery.refetch, approvalsQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
+
+  const busy = applyLeave.isPending || approveLeave.isPending || rejectLeave.isPending;
 
   const decide = useCallback(
-    async (id: number, approve: boolean) => {
-      setBusy(true);
-      setError(null);
-      try {
-        await (approve ? api.leaveApprove(id) : api.leaveReject(id));
-        await load();
-      } catch (e) {
-        setError(messageOf(e, 'Could not record the decision'));
-      } finally {
-        setBusy(false);
-      }
+    (id: number, approve: boolean) => {
+      setFormError(null);
+      if (approve) approveLeave.mutate({ id });
+      else rejectLeave.mutate({ id });
     },
-    [load],
+    [approveLeave, rejectLeave],
   );
 
-  const apply = useCallback(async () => {
+  const apply = useCallback(() => {
     if (!form) return;
     const days = daysBetween(form.from, form.to);
     if (!form.type || days === null || days < 1) {
-      setError('Pick a from–to range; the "to" date must be on or after "from".');
+      setFormError('Pick a from–to range; the "to" date must be on or after "from".');
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.leaveApply({
+    setFormError(null);
+    applyLeave.mutate(
+      {
         leave_type: form.type,
         from_date: form.from,
         to_date: form.to,
         reason: form.reason,
-      });
-      setForm(null);
-      await load();
-    } catch (e) {
-      setError(messageOf(e, 'Could not submit the request'));
-    } finally {
-      setBusy(false);
-    }
-  }, [form, load]);
+      },
+      { onSuccess: () => setForm(null) },
+    );
+  }, [form, applyLeave]);
+
+  const error =
+    formError ??
+    balancesQuery.error?.message ??
+    mineQuery.error?.message ??
+    approvalsQuery.error?.message ??
+    applyLeave.error?.message ??
+    approveLeave.error?.message ??
+    rejectLeave.error?.message ??
+    null;
 
   const rangeDays = form ? daysBetween(form.from, form.to) : null;
 
@@ -146,14 +147,11 @@ export default function LeaveScreen() {
         <RefreshControl
           refreshing={refreshing}
           tintColor={colors.primary}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
+          onRefresh={refresh}
         />
       }
     >
-      {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+      {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
       <View style={styles.balRow}>
         {balances.map((b) => (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -9,13 +9,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
+import { useCatalogProducts } from '../api/hooks';
 import type { CatalogProduct } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { messageOf } from '../auth/session';
 import {
   AccessDenied,
   Badge,
@@ -23,6 +21,7 @@ import {
   ErrorBanner,
   ScreenSkeleton,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { ripple } from '../motion';
 import {
   colors,
@@ -39,12 +38,8 @@ export default function CatalogScreen() {
   const canView = can('Catalog', 'view');
   const canCreate = can('Catalog', 'create');
 
-  const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
 
   useEffect(() => {
@@ -52,28 +47,17 @@ export default function CatalogScreen() {
     return () => clearTimeout(t);
   }, [q]);
 
-  const load = useCallback(async () => {
-    if (!canView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const res = await api.catalogProducts(debouncedQ);
-      setProducts(res.items);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load the catalogue'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [debouncedQ, canView]);
+  const {
+    data,
+    isLoading: loading,
+    isFetching: refreshing,
+    error: queryError,
+    refetch: refresh,
+  } = useCatalogProducts(debouncedQ, '', { enabled: canView });
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useRefreshOnFocus(refresh);
+
+  const products = useMemo(() => data?.items ?? [], [data]);
 
   const summary = useMemo(() => {
     const priced = products.filter((p) => p.price_value > 0);
@@ -81,6 +65,8 @@ export default function CatalogScreen() {
     const avg = priced.reduce((a, p) => a + p.price_value, 0) / priced.length;
     return `${products.length} products · avg ${formatCurrency(avg)}`;
   }, [products]);
+
+  const error = queryError?.message ?? null;
 
   if (!canView) return <AccessDenied module="Catalog" />;
   if (loading) return <ScreenSkeleton label="Loading catalogue" rows={7} />;
@@ -100,7 +86,7 @@ export default function CatalogScreen() {
             returnKeyType="search"
           />
         </View>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
         {summary ? <Text style={styles.summary}>{summary}</Text> : null}
       </View>
 
@@ -113,10 +99,7 @@ export default function CatalogScreen() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={() => void refresh()}
           />
         }
         ListEmptyComponent={

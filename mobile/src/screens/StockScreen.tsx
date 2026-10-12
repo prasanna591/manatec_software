@@ -9,13 +9,11 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { LedgerRow, StockRow } from '../api/types';
+import { useInventoryLedger, useInventoryMovement, useInventoryStock } from '../api/hooks';
+import type { StockRow } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { messageOf } from '../auth/session';
 import {
   AccessDenied,
   Badge,
@@ -28,54 +26,36 @@ import {
   ScreenSkeleton,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { ripple } from '../motion';
 import { colors, formatDateTime, radius, spacing, touch, typography, withAlpha } from '../theme';
-
-interface History {
-  row: StockRow;
-  entries: LedgerRow[];
-  loading: boolean;
-  error: string | null;
-}
 
 export default function StockScreen() {
   const { can } = useAuth();
   const canView = can('Inventory', 'view');
   const canAdjust = can('Inventory', 'edit');
 
-  const [rows, setRows] = useState<StockRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'all' | 'short'>('all');
   const [adjust, setAdjust] = useState<StockRow | null>(null);
   const [delta, setDelta] = useState('');
   const [note, setNote] = useState('');
-  const [history, setHistory] = useState<History | null>(null);
+  const [history, setHistory] = useState<StockRow | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!canView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const res = await api.inventoryStock();
-      setRows(res.items);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load stock'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [canView]);
+  const stockQuery = useInventoryStock({ enabled: canView });
+  const rows = stockQuery.data?.items ?? [];
+  const ledgerQuery = useInventoryLedger(history?.item_id, undefined, { enabled: history != null });
+  const movement = useInventoryMovement();
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  // Skeleton only for the very first load; later refetches drive the pull spinner.
+  const loading = stockQuery.isLoading;
+  const error = stockQuery.error?.message ?? movement.error?.message ?? null;
+
+  const refresh = useCallback(() => {
+    void stockQuery.refetch();
+  }, [stockQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
 
   const openAdjust = useCallback((row: StockRow) => {
     setAdjust(row);
@@ -84,37 +64,27 @@ export default function StockScreen() {
   }, []);
 
   /** Movement ledger for one item, so an adjustment can be verified after posting. */
-  const openHistory = useCallback(async (row: StockRow) => {
-    setHistory({ row, entries: [], loading: true, error: null });
-    try {
-      const res = await api.inventoryLedger(row.item_id);
-      setHistory({ row, entries: res.items, loading: false, error: null });
-    } catch (e) {
-      setHistory({ row, entries: [], loading: false, error: messageOf(e, 'Failed to load history') });
-    }
+  const openHistory = useCallback((row: StockRow) => {
+    setHistory(row);
   }, []);
 
   const post = useCallback(async () => {
     if (!adjust || !delta || Number.isNaN(Number(delta))) return;
     setBusy(true);
-    setError(null);
     try {
-      await api.inventoryMovement({
+      await movement.mutateAsync({
         item_code: adjust.code,
         qty_delta: Number(delta),
         note: note.trim() || 'Mobile adjustment',
         trans_type: 'adj',
       });
       setAdjust(null);
-      await load();
-      // Keep an open history sheet truthful about what it shows.
-      if (history?.row.item_id === adjust.item_id) await openHistory(adjust);
-    } catch (e) {
-      setError(messageOf(e, 'Adjustment failed'));
+    } catch {
+      // `error` from the query/mutation above renders the banner.
     } finally {
       setBusy(false);
     }
-  }, [adjust, delta, note, load, history, openHistory]);
+  }, [adjust, delta, note, movement]);
 
   if (!canView) return <AccessDenied module="Inventory" />;
   if (loading) return <ScreenSkeleton label="Loading stock" rows={7} />;
@@ -144,7 +114,7 @@ export default function StockScreen() {
 
       {error ? (
         <View style={styles.bannerWrap}>
-          <ErrorBanner message={error} onRetry={() => void load()} />
+          <ErrorBanner message={error} onRetry={() => void refresh()} />
         </View>
       ) : null}
 
@@ -154,12 +124,9 @@ export default function StockScreen() {
         contentContainerStyle={styles.list}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            refreshing={stockQuery.isFetching}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={() => void refresh()}
           />
         }
         ListEmptyComponent={
@@ -283,21 +250,21 @@ export default function StockScreen() {
       >
         <View style={styles.backdrop}>
           <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>History · {history?.row.code}</Text>
+            <Text style={styles.sheetTitle}>History · {history?.code}</Text>
             <Text style={styles.sheetSub} numberOfLines={2}>
-              {history?.row.description} · on hand {history?.row.on_hand} {history?.row.uom}
+              {history?.description} · on hand {history?.on_hand} {history?.uom}
             </Text>
 
-            {history?.loading ? (
+            {ledgerQuery.isLoading ? (
               <ListSkeleton label="Loading movements" rows={6} />
-            ) : history?.error ? (
+            ) : ledgerQuery.error ? (
               <ErrorBanner
-                message={history.error}
-                onRetry={() => history.row && void openHistory(history.row)}
+                message={ledgerQuery.error.message}
+                onRetry={() => void ledgerQuery.refetch()}
               />
-            ) : history && history.entries.length > 0 ? (
+            ) : (ledgerQuery.data?.items.length ?? 0) > 0 ? (
               <ScrollView style={styles.historyList} nestedScrollEnabled>
-                {history.entries.map((entry) => {
+                {(ledgerQuery.data?.items ?? []).map((entry) => {
                   const positive = entry.qty_delta >= 0;
                   return (
                     <View key={entry.id} style={styles.historyRow}>

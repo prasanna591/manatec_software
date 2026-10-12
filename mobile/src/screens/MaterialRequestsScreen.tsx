@@ -1,12 +1,17 @@
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
+import {
+  useCancelMaterialRequest,
+  useCreateMaterialRequest,
+  useFulfilMaterialRequest,
+  useMaterialRequests,
+} from '../api/hooks';
 import type { MaterialRequest } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { messageOf } from '../auth/session';
+import { useRefreshOnFocus } from '../hooks';
 import {
   AccessDenied,
   Badge,
@@ -45,63 +50,52 @@ export default function MaterialRequestsScreen() {
   const mayCreate = can('MaterialReq', 'create');
   const mayFulfil = can('MaterialReq', 'edit');
 
-  const [rows, setRows] = useState<MaterialRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data,
+    isLoading: loading,
+    isFetching: refreshing,
+    error: fetchError,
+    refetch: refresh,
+  } = useMaterialRequests({ enabled: mayView });
+
   const [flash, setFlash] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!mayView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      setRows(await api.materialRequests());
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load material requests'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [mayView]);
+  const fulfil = useFulfilMaterialRequest();
+  const cancel = useCancelMaterialRequest();
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useRefreshOnFocus(refresh);
 
   const act = useCallback(
     async (id: number, fn: () => Promise<unknown>, done: string) => {
       setBusyId(id);
-      setError(null);
+      setLocalError(null);
       try {
         await fn();
         setFlash(done);
-        await load();
       } catch (e) {
-        setError(messageOf(e, 'Action failed'));
+        setLocalError(messageOf(e, 'Action failed'));
       } finally {
         setBusyId(null);
       }
     },
-    [load],
+    [],
   );
 
   if (!mayView) return <AccessDenied module="Material Requests" action="view" />;
   if (loading) return <ListSkeleton rows={4} label="Loading material requests" />;
 
+  const rows = data ?? [];
   const open = rows.filter((r) => r.status === 'open' || r.status === 'shortage' || r.status === 'partial');
   const closed = rows.filter((r) => r.status === 'fulfilled' || r.status === 'cancelled');
+  const error = fetchError?.message ?? localError ?? null;
 
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
         {flash ? <SuccessBanner message={flash} /> : null}
       </View>
 
@@ -113,10 +107,7 @@ export default function MaterialRequestsScreen() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={() => void refresh()}
           />
         }
         ListHeaderComponent={
@@ -140,12 +131,11 @@ export default function MaterialRequestsScreen() {
 
             {showForm && mayCreate ? (
               <NewRequest
-                onDone={async (reqNo) => {
+                onDone={(reqNo) => {
                   setShowForm(false);
                   setFlash(`${reqNo} raised`);
-                  await load();
                 }}
-                onError={setError}
+                onError={setLocalError}
               />
             ) : null}
 
@@ -164,10 +154,10 @@ export default function MaterialRequestsScreen() {
             mayFulfil={mayFulfil}
             busy={busyId === item.id}
             onFulfil={() =>
-              void act(item.id, () => api.fulfilMaterialRequest(item.id), `${item.req_no} fulfilled`)
+              void act(item.id, () => fulfil.mutateAsync({ id: item.id }), `${item.req_no} fulfilled`)
             }
             onCancel={() =>
-              void act(item.id, () => api.cancelMaterialRequest(item.id), `${item.req_no} cancelled`)
+              void act(item.id, () => cancel.mutateAsync(item.id), `${item.req_no} cancelled`)
             }
           />
         )}
@@ -297,6 +287,8 @@ function NewRequest({
   const [lines, setLines] = useState<DraftLine[]>([{ item: '', qty: '1' }]);
   const [busy, setBusy] = useState(false);
 
+  const createRequest = useCreateMaterialRequest();
+
   const update = useCallback((index: number, patch: Partial<DraftLine>) => {
     setLines((prev) => prev.map((l, i) => (i === index ? { ...l, ...patch } : l)));
   }, []);
@@ -311,7 +303,7 @@ function NewRequest({
     }
     setBusy(true);
     try {
-      const created = await api.createMaterialRequest({
+      const created = await createRequest.mutateAsync({
         purpose_ref: purposeRef.trim(),
         priority,
         required_date: requiredDate || null,
@@ -324,7 +316,7 @@ function NewRequest({
     } finally {
       setBusy(false);
     }
-  }, [lines, onDone, onError, priority, purposeRef, requiredDate]);
+  }, [lines, onDone, onError, priority, purposeRef, requiredDate, createRequest]);
 
   return (
     <Card level={2} style={styles.form}>

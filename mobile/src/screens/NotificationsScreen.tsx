@@ -1,10 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 
-import { api } from '../api/client';
+import { useMarkRead, useNotifications } from '../api/hooks';
 import type { Notification } from '../api/types';
-import { messageOf } from '../auth/session';
 import {
   Chip,
   EmptyState,
@@ -12,6 +10,7 @@ import {
   ListSkeleton,
   PriorityChip,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { ripple } from '../motion';
 import { colors, formatDateTime, priorityColor, radius, spacing, typography, withAlpha } from '../theme';
 import { setUnread } from '../unread';
@@ -19,51 +18,45 @@ import { setUnread } from '../unread';
 type Tab = 'all' | 'unread';
 
 export default function NotificationsScreen() {
-  const [items, setItems] = useState<Notification[]>([]);
   const [tab, setTab] = useState<Tab>('all');
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      const all = await api.notifications(false);
-      setItems(all);
-      setUnread(all.filter((n) => !n.read).length);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load notifications'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const {
+    data,
+    isLoading: loading,
+    isFetching: refreshing,
+    error: queryError,
+    refetch: refresh,
+  } = useNotifications(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+  const markReadMutation = useMarkRead();
+
+  const items = data ?? [];
+  const unreadCount = items.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    setUnread(unreadCount);
+  }, [unreadCount]);
+
+  useRefreshOnFocus(refresh);
+
+  const markRead = useCallback(
+    async (n: Notification) => {
+      if (n.read) return;
+      try {
+        await markReadMutation.mutateAsync(n.id);
+      } catch {
+        // `error` from the query/mutation below renders the banner.
+      }
+    },
+    [markReadMutation],
   );
 
-  const markRead = useCallback(async (n: Notification) => {
-    if (n.read) return;
-    try {
-      await api.markRead(n.id);
-      setItems((prev) => {
-        const next = prev.map((x) => (x.id === n.id ? { ...x, read: true } : x));
-        setUnread(next.filter((x) => !x.read).length);
-        return next;
-      });
-    } catch (e) {
-      setError(messageOf(e, 'Could not mark as read'));
-    }
-  }, []);
-
-  const unreadCount = items.filter((n) => !n.read).length;
   const visible = useMemo(
     () => (tab === 'unread' ? items.filter((n) => !n.read) : items),
     [tab, items],
   );
+
+  const error = queryError?.message ?? markReadMutation.error?.message ?? null;
 
   return (
     <View style={styles.screen}>
@@ -83,7 +76,7 @@ export default function NotificationsScreen() {
 
       {error ? (
         <View style={styles.bannerWrap}>
-          <ErrorBanner message={error} onRetry={() => void load()} />
+          <ErrorBanner message={error} onRetry={() => void refresh()} />
         </View>
       ) : null}
 
@@ -98,10 +91,7 @@ export default function NotificationsScreen() {
             <RefreshControl
               refreshing={refreshing}
               tintColor={colors.primary}
-              onRefresh={() => {
-                setRefreshing(true);
-                void load();
-              }}
+              onRefresh={() => void refresh()}
             />
           }
           ListEmptyComponent={

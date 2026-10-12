@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { CatalogProduct, Quote } from '../api/types';
+import { useCatalogProducts, useConfirmQuote, useCreateQuote, useQuotes } from '../api/hooks';
+import type { CatalogProduct } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { messageOf } from '../auth/session';
 import {
   AccessDenied,
   Badge,
@@ -21,6 +19,7 @@ import {
   SectionHeader,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { colors, formatCurrency, formatDate, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
@@ -36,13 +35,17 @@ export default function QuotesScreen() {
   const canCreate = can('Quotations', 'create');
   const canApprove = can('Quotations', 'approve');
 
-  const [quotes, setQuotes] = useState<Quote[]>([]);
-  const [products, setProducts] = useState<CatalogProduct[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const quotesQuery = useQuotes({ enabled: canView });
+  const productsQuery = useCatalogProducts('', '', { enabled: canView });
+  const createQuote = useCreateQuote();
+  const confirmQuote = useConfirmQuote();
+
+  const quotes = quotesQuery.data?.items ?? [];
+  const products = productsQuery.data?.items ?? [];
+
   const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [form, setForm] = useState({
     product: null as CatalogProduct | null,
     qty: '1',
@@ -51,39 +54,26 @@ export default function QuotesScreen() {
     price: '',
   });
 
-  const load = useCallback(async () => {
-    if (!canView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const [q, p] = await Promise.all([api.quotes(), api.catalogProducts('')]);
-      setQuotes(q.items);
-      setProducts(p.items);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load quotes'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [canView]);
+  const loading = quotesQuery.isLoading || productsQuery.isLoading;
+  const refreshing = !loading && (quotesQuery.isFetching || productsQuery.isFetching);
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const refresh = useCallback(() => {
+    setFormError(null);
+    void Promise.all([quotesQuery.refetch(), productsQuery.refetch()]);
+  }, [quotesQuery.refetch, productsQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
 
   const create = useCallback(async () => {
     if (!form.product || !form.customer.trim()) {
-      setError('Choose a product and enter the customer name.');
+      setFormError('Choose a product and enter the customer name.');
       return;
     }
     setBusy(true);
-    setError(null);
+    setFormError(null);
+    createQuote.reset();
     try {
-      await api.createQuote({
+      await createQuote.mutateAsync({
         product_id: form.product.id,
         qty: Number(form.qty) || 1,
         customer_name: form.customer.trim(),
@@ -92,29 +82,34 @@ export default function QuotesScreen() {
       });
       setShowForm(false);
       setForm({ product: null, qty: '1', customer: '', phone: '', price: '' });
-      await load();
-    } catch (e) {
-      setError(messageOf(e, 'Could not create the quote'));
+    } catch {
     } finally {
       setBusy(false);
     }
-  }, [form, load]);
+  }, [form, createQuote]);
 
   const confirm = useCallback(
     async (id: number) => {
       setBusy(true);
-      setError(null);
+      setFormError(null);
+      confirmQuote.reset();
       try {
-        await api.confirmQuote(id);
-        await load();
-      } catch (e) {
-        setError(messageOf(e, 'Could not confirm the quote'));
+        await confirmQuote.mutateAsync(id);
+      } catch {
       } finally {
         setBusy(false);
       }
     },
-    [load],
+    [confirmQuote],
   );
+
+  const error =
+    formError ??
+    quotesQuery.error?.message ??
+    productsQuery.error?.message ??
+    createQuote.error?.message ??
+    confirmQuote.error?.message ??
+    null;
 
   if (!canView) return <AccessDenied module="Quotations" />;
   if (loading) return <ScreenSkeleton label="Loading quotations" rows={6} />;
@@ -122,7 +117,7 @@ export default function QuotesScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
       </View>
 
       {canCreate ? (
@@ -145,10 +140,7 @@ export default function QuotesScreen() {
           <RefreshControl
             refreshing={refreshing}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={refresh}
           />
         }
         ListHeaderComponent={

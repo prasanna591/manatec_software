@@ -640,4 +640,45 @@ logged the user out or blanked every screen:
 - `mobile && npx tsc --noEmit` → clean.
 - `npx expo export --platform android` → bundled **958 modules** cleanly.
 
+## Step 6.14 — Offline cache coverage: migrate the data screens to React Query
+
+Step 6.13 only persisted what already went through React Query — `TasksScreen` and
+`ProductionScreen`. Every other screen fetched with a local `useState` + `load()`
+pattern, so nothing else survived a drop or a restart. Migrated the remaining
+**14 screens** to the hooks in `src/api/hooks.ts` (which already existed and cover
+every endpoint):
+
+`Home`, `Notifications`, `Notices`, `Leave`, `Attendance`, `Visits`, `Guests`,
+`Catalog`, `Stock`, `Quotes`, `MaterialRequests`, `Quality`, `MachineShop`,
+`Procurement`.
+
+Per screen, the mechanical transform:
+- `useState` fetch state + `load()`/`useFocusEffect` → the matching `useQuery`
+  hook; `data ?? []`/`?? null` for reads, `isLoading` → first-load skeleton,
+  `isFetching` → `RefreshControl`, `error?.message` (+ mutation errors via `??`)
+  → `ErrorBanner`.
+- `useFocusEffect(load)` → `useRefreshOnFocus(refetch)` (React Query has no
+  native window-focus).
+- Writes → the matching `useMutation` hooks, which invalidate the right
+  `queryKeys`; busy flags, forms, permissions and flash/error UX unchanged.
+- Permission-gated reads pass `{ enabled: can(...) }` so a denied role issues no
+  request (matching the old early-return), and best-effort reads that were
+  swallowed before stay out of the banner (e.g. the Attendance roster).
+
+Result: every list/detail screen now reads from the persisted React Query cache,
+so the last-known data renders on a cold start or a mid-session LAN drop.
+`ProfileScreen` still calls `api.sessions()` directly — session lists are
+auth-sensitive and should stay live, not cached.
+
+Also untracked `manatec/data/jwt_secret.txt`: it is generated on first run
+(`manatec_platform/config.py`) and now covered by `.gitignore`, so each install
+gets its own secret instead of sharing the committed one.
+
+### Verified
+
+- `mobile && npx jest` → **33 passed** (4 suites).
+- `mobile && npx tsc --noEmit` → clean.
+- `npx expo export --platform android` → bundled cleanly.
+- No screen imports the raw client except `ProfileScreen` (intentional).
+
 

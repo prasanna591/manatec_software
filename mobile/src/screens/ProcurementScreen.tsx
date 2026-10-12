@@ -1,12 +1,19 @@
 import { useCallback, useState } from 'react';
 import { Animated, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
+import {
+  useBuyList,
+  useCancelPurchaseOrder,
+  useCatalogProducts,
+  useCreatePurchaseOrder,
+  useIssuePurchaseOrder,
+  usePurchaseOrders,
+  useReceivePurchaseOrder,
+} from '../api/hooks';
 import type { BuyList, CatalogProduct, PoReceiptLine, PurchaseOrder } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { isSessionExpired } from '../auth/session';
+import { useRefreshOnFocus } from '../hooks';
 import {
   AccessDenied,
   Badge,
@@ -43,68 +50,59 @@ export default function ProcurementScreen() {
   const canCreate = can('Purchase', 'create');
 
   const [tab, setTab] = useState<'buylist' | 'orders'>('buylist');
-  const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [pick, setPick] = useState<CatalogProduct | null>(null);
   const [qty, setQty] = useState('10');
   const [list, setList] = useState<BuyList | null>(null);
-  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [receiving, setReceiving] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!canView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const [p, o] = await Promise.all([api.catalogProducts(''), api.purchaseOrders()]);
-      setProducts(p.items);
-      setOrders(o.items);
-    } catch (e) {
-      setError(isSessionExpired(e) ? 'Session expired' : (e as Error).message);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [canView]);
+  const productsQuery = useCatalogProducts('', '', { enabled: canView });
+  const ordersQuery = usePurchaseOrders({ enabled: canView });
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const products = productsQuery.data?.items ?? [];
+  const orders = ordersQuery.data?.items ?? [];
+
+  const buyList = useBuyList();
+  const createPo = useCreatePurchaseOrder();
+  const issuePo = useIssuePurchaseOrder();
+  const receivePo = useReceivePurchaseOrder();
+  const cancelPo = useCancelPurchaseOrder();
+
+  const loading = productsQuery.isLoading || ordersQuery.isLoading;
+  const refreshing = !loading && (productsQuery.isFetching || ordersQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    setLocalError(null);
+    void Promise.all([productsQuery.refetch(), ordersQuery.refetch()]);
+  }, [productsQuery.refetch, ordersQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
+
+  const busy =
+    buyList.isPending ||
+    createPo.isPending ||
+    issuePo.isPending ||
+    receivePo.isPending ||
+    cancelPo.isPending;
 
   const compute = useCallback(async () => {
     if (!pick) return;
-    setBusy(true);
-    setError(null);
+    setLocalError(null);
     try {
-      setList(await api.buyList(pick.id, Number(qty) || 1));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+      setList(await buyList.mutateAsync({ product_id: pick.id, qty: Number(qty) || 1 }));
+    } catch {
+      // The mutation error renders through the banner below.
     }
-  }, [pick, qty]);
+  }, [pick, qty, buyList]);
 
-  const act = useCallback(
+  const run = useCallback(
     async (fn: () => Promise<unknown>): Promise<boolean> => {
-      setBusy(true);
-      setError(null);
       try {
         await fn();
-        setOrders((await api.purchaseOrders()).items);
         return true;
-      } catch (e) {
-        setError((e as Error).message);
+      } catch {
         return false;
-      } finally {
-        setBusy(false);
       }
     },
     [],
@@ -117,8 +115,7 @@ export default function ProcurementScreen() {
    */
   const raisePurchaseOrders = useCallback(async () => {
     if (!list) return;
-    setBusy(true);
-    setError(null);
+    setLocalError(null);
     setNotice(null);
     try {
       const bySupplier = new Map<number, { name: string; lines: { item_id: number; qty: number; unit_price: number }[] }>();
@@ -141,13 +138,13 @@ export default function ProcurementScreen() {
       }
 
       if (bySupplier.size === 0) {
-        setError('No buy-list row has a mapped supplier, so no order can be raised.');
+        setLocalError('No buy-list row has a mapped supplier, so no order can be raised.');
         return;
       }
 
       let raised = 0;
       for (const [supplierId, group] of bySupplier) {
-        await api.createPurchaseOrder({
+        await createPo.mutateAsync({
           supplier_id: supplierId,
           lines: group.lines,
           note: `Auto-raised from buy-list for ${list.product_name} x${list.target_qty}`,
@@ -155,32 +152,33 @@ export default function ProcurementScreen() {
         raised += 1;
       }
 
-      setOrders((await api.purchaseOrders()).items);
       setTab('orders');
       setNotice(
         `Raised ${raised} draft ${raised === 1 ? 'order' : 'orders'}` +
           (unsourced ? ` · ${unsourced} row(s) skipped, no supplier mapped` : ''),
       );
       setList(null);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+    } catch {
+      // The mutation error renders through the banner below.
     }
-  }, [list]);
+  }, [list, createPo]);
+
+  const error =
+    localError ??
+    productsQuery.error?.message ??
+    ordersQuery.error?.message ??
+    buyList.error?.message ??
+    createPo.error?.message ??
+    issuePo.error?.message ??
+    receivePo.error?.message ??
+    cancelPo.error?.message ??
+    null;
 
   if (!canView) return <AccessDenied module="Purchase" />;
   if (loading) return <ScreenSkeleton label="Loading procurement" rows={6} />;
 
-  const refresh = (
-    <RefreshControl
-      refreshing={refreshing}
-      tintColor={colors.primary}
-      onRefresh={() => {
-        setRefreshing(true);
-        void load();
-      }}
-    />
+  const refreshControl = (
+    <RefreshControl refreshing={refreshing} tintColor={colors.primary} onRefresh={refresh} />
   );
 
   return (
@@ -195,7 +193,7 @@ export default function ProcurementScreen() {
       </View>
 
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
         {notice ? <SuccessBanner message={notice} /> : null}
       </View>
 
@@ -204,7 +202,7 @@ export default function ProcurementScreen() {
           data={products}
           keyExtractor={(p) => String(p.id)}
           contentContainerStyle={styles.list}
-          refreshControl={refresh}
+          refreshControl={refreshControl}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View>
@@ -287,7 +285,7 @@ export default function ProcurementScreen() {
           data={orders}
           keyExtractor={(o) => String(o.id)}
           contentContainerStyle={styles.list}
-          refreshControl={refresh}
+          refreshControl={refreshControl}
           ListEmptyComponent={<EmptyState title="No purchase orders" hint="Raise one from the buy-list tab." />}
 renderItem={({ item }) => {
             const tone = STATUS_COLOR[item.status] ?? colors.muted;
@@ -331,7 +329,7 @@ renderItem={({ item }) => {
                         compact
                         style={styles.flex}
                         disabled={busy}
-                        onPress={() => void act(() => api.cancelPurchaseOrder(item.id))}
+                        onPress={() => void run(() => cancelPo.mutateAsync(item.id))}
                       />
                     ) : null}
                     {canApprove ? (
@@ -341,7 +339,7 @@ renderItem={({ item }) => {
                         compact
                         style={styles.flex}
                         disabled={busy}
-                        onPress={() => void act(() => api.issuePurchaseOrder(item.id))}
+                        onPress={() => void run(() => issuePo.mutateAsync(item.id))}
                       />
                     ) : null}
                   </View>
@@ -363,7 +361,7 @@ renderItem={({ item }) => {
                       compact
                       style={styles.flex}
                       disabled={busy}
-                      onPress={() => void act(() => api.cancelPurchaseOrder(item.id))}
+                      onPress={() => void run(() => cancelPo.mutateAsync(item.id))}
                     />
                   </View>
                 ) : null}
@@ -374,7 +372,7 @@ renderItem={({ item }) => {
                     busy={busy}
                     onCancel={() => setReceiving(null)}
                     onConfirm={async (lines) => {
-                      const ok = await act(() => api.receivePurchaseOrder(item.id, lines));
+                      const ok = await run(() => receivePo.mutateAsync({ id: item.id, lines }));
                       if (ok) setReceiving(null);
                     }}
                   />

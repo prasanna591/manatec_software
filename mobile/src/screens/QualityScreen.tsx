@@ -1,20 +1,19 @@
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type {
-  CheckResult,
-  Inspection,
-  InspectionKind,
-  Ncr,
-  NcrStatus,
-  QualitySummary,
-} from '../api/types';
+import {
+  useAdvanceNcr,
+  useCreateInspection,
+  useInspections,
+  useNcrs,
+  useQualitySummary,
+  useSubmitInspection,
+} from '../api/hooks';
+import type { CheckResult, Inspection, InspectionKind, Ncr, NcrStatus } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { canGrant } from '../auth/permissions';
 import { messageOf } from '../auth/session';
+import { useRefreshOnFocus } from '../hooks';
 import {
   AccessDenied,
   Badge,
@@ -54,70 +53,63 @@ const KINDS: { key: InspectionKind; label: string }[] = [
 
 
 export default function QualityScreen() {
-  const { user, can } = useAuth();
+  const { can } = useAuth();
   const mayView = can('Quality', 'view');
   const mayCreate = can('Quality', 'create');
   const mayEdit = can('Quality', 'edit');
 
   const [tab, setTab] = useState<'inspections' | 'ncrs'>('inspections');
-  const [summary, setSummary] = useState<QualitySummary | null>(null);
-  const [inspections, setInspections] = useState<Inspection[]>([]);
-  const [ncrs, setNcrs] = useState<Ncr[]>([]);
   const [kind, setKind] = useState<InspectionKind>('incoming');
   const [openId, setOpenId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!mayView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      const [sum, insp, list] = await Promise.all([
-        api.qualitySummary(),
-        api.inspections({ kind }),
-        api.ncrs(),
-      ]);
-      setSummary(sum);
-      setInspections(insp);
-      setNcrs(list);
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load quality data'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [kind, mayView]);
+  const summaryQuery = useQualitySummary({ enabled: mayView });
+  const inspectionsQuery = useInspections({ kind }, { enabled: mayView });
+  const ncrsQuery = useNcrs({}, { enabled: mayView });
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const summary = summaryQuery.data ?? null;
+  const inspections = inspectionsQuery.data ?? [];
+  const ncrs = ncrsQuery.data ?? [];
+
+  const loading = summaryQuery.isLoading || inspectionsQuery.isLoading || ncrsQuery.isLoading;
+  const refreshing =
+    !loading &&
+    (summaryQuery.isFetching || inspectionsQuery.isFetching || ncrsQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    void Promise.all([
+      summaryQuery.refetch(),
+      inspectionsQuery.refetch(),
+      ncrsQuery.refetch(),
+    ]);
+  }, [summaryQuery.refetch, inspectionsQuery.refetch, ncrsQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
 
   if (!mayView) return <AccessDenied module="Quality" action="view" />;
   if (loading) return <ListSkeleton rows={5} label="Loading quality data" />;
 
-  const refresh = (
+  const error =
+    summaryQuery.error?.message ??
+    inspectionsQuery.error?.message ??
+    ncrsQuery.error?.message ??
+    localError ??
+    null;
+
+  const refreshControl = (
     <RefreshControl
       refreshing={refreshing}
       tintColor={colors.primary}
-      onRefresh={() => {
-        setRefreshing(true);
-        void load();
-      }}
+      onRefresh={() => void refresh()}
     />
   );
 
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
         {flash ? <SuccessBanner message={flash} /> : null}
       </View>
 
@@ -126,7 +118,7 @@ export default function QualityScreen() {
           data={inspections}
           keyExtractor={(i) => String(i.id)}
           contentContainerStyle={styles.list}
-          refreshControl={refresh}
+          refreshControl={refreshControl}
           ListHeaderComponent={
             <>
               {summary ? (
@@ -199,12 +191,11 @@ export default function QualityScreen() {
             {showForm && mayCreate ? (
               <NewInspection
                 kind={kind}
-                onDone={async (no) => {
+                onDone={(no) => {
                   setShowForm(false);
                   setFlash(`${no} created`);
-                  await load();
                 }}
-                onError={setError}
+                onError={setLocalError}
               />
             ) : null}
 
@@ -225,8 +216,7 @@ export default function QualityScreen() {
             expanded={openId === item.id}
             canEdit={mayEdit}
             onToggle={() => setOpenId((c) => (c === item.id ? null : item.id))}
-            onDone={load}
-            onError={setError}
+            onError={setLocalError}
             onFlash={setFlash}
           />
         )}
@@ -237,7 +227,7 @@ export default function QualityScreen() {
           data={ncrs}
           keyExtractor={(n) => String(n.id)}
           contentContainerStyle={styles.list}
-          refreshControl={refresh}
+          refreshControl={refreshControl}
           ListHeaderComponent={
             <>
               <View style={styles.filters}>
@@ -255,7 +245,7 @@ export default function QualityScreen() {
           <EmptyState title="No NCRs" hint="A failed inspection raises an NCR automatically." />
         }
         renderItem={({ item }) => (
-          <NcrCard ncr={item} onDone={load} onError={setError} />
+          <NcrCard ncr={item} onError={setLocalError} />
         )}
       />
       )}
@@ -268,7 +258,6 @@ function InspectionCard({
   expanded,
   canEdit,
   onToggle,
-  onDone,
   onError,
   onFlash,
 }: {
@@ -276,13 +265,14 @@ function InspectionCard({
   expanded: boolean;
   canEdit: boolean;
   onToggle: () => void;
-  onDone: () => Promise<void>;
   onError: (message: string) => void;
   onFlash: (message: string) => void;
 }) {
   const [results, setResults] = useState<Record<string, CheckResult>>({});
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const submitInspection = useSubmitInspection();
 
   const pending = inspection.result === 'pending';
   const failed = Object.values(results).filter((r) => r === 'fail').length;
@@ -292,15 +282,18 @@ function InspectionCard({
     setBusy(true);
     onError('');
     try {
-      const done = await api.submitInspection(inspection.id, {
-        result: failed > 0 ? 'fail' : 'pass',
-        checklist: inspection.default_checklist.map((c) => ({
-          key: c.key,
-          result: results[c.key] ?? 'pass',
-        })),
-        remarks: remarks.trim(),
-        ncr_title: failed > 0 ? `${inspection.product_name || inspection.ref_no} failed ${inspection.kind_label.toLowerCase()}` : undefined,
-        ncr_issue: remarks.trim(),
+      const done = await submitInspection.mutateAsync({
+        id: inspection.id,
+        body: {
+          result: failed > 0 ? 'fail' : 'pass',
+          checklist: inspection.default_checklist.map((c) => ({
+            key: c.key,
+            result: results[c.key] ?? 'pass',
+          })),
+          remarks: remarks.trim(),
+          ncr_title: failed > 0 ? `${inspection.product_name || inspection.ref_no} failed ${inspection.kind_label.toLowerCase()}` : undefined,
+          ncr_issue: remarks.trim(),
+        },
       });
       onFlash(
         done.ncr_id
@@ -309,13 +302,12 @@ function InspectionCard({
       );
       setResults({});
       setRemarks('');
-      await onDone();
     } catch (e) {
       onError(messageOf(e, 'Could not submit the inspection'));
     } finally {
       setBusy(false);
     }
-  }, [failed, inspection, onDone, onError, onFlash, remarks, results]);
+  }, [failed, inspection, onError, onFlash, remarks, results, submitInspection]);
 
   return (
     <Card style={styles.card}>
@@ -427,11 +419,9 @@ function InspectionCard({
 
 function NcrCard({
   ncr,
-  onDone,
   onError,
 }: {
   ncr: Ncr;
-  onDone: () => Promise<void>;
   onError: (message: string) => void;
 }) {
   const { user } = useAuth();
@@ -442,26 +432,30 @@ function NcrCard({
   const [verification, setVerification] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const advanceNcr = useAdvanceNcr();
+
   const advance = useCallback(
     async (to: NcrStatus) => {
       setBusy(true);
       try {
-        await api.advanceNcr(ncr.id, {
-          status: to,
-          root_cause: rootCause.trim() || undefined,
-          corrective_action: corrective.trim() || undefined,
-          preventive_action: preventive.trim() || undefined,
-          verification: verification.trim() || undefined,
+        await advanceNcr.mutateAsync({
+          id: ncr.id,
+          body: {
+            status: to,
+            root_cause: rootCause.trim() || undefined,
+            corrective_action: corrective.trim() || undefined,
+            preventive_action: preventive.trim() || undefined,
+            verification: verification.trim() || undefined,
+          },
         });
         onError('');
-        await onDone();
       } catch (e) {
         onError(messageOf(e, 'Could not advance the NCR'));
       } finally {
         setBusy(false);
       }
     },
-    [corrective, ncr.id, onDone, onError, preventive, rootCause, verification],
+    [advanceNcr, corrective, ncr.id, onError, preventive, rootCause, verification],
   );
 
   return (
@@ -587,10 +581,12 @@ function NewInspection({
   const [severity, setSeverity] = useState<'minor' | 'major' | 'critical'>('minor');
   const [busy, setBusy] = useState(false);
 
+  const createInspection = useCreateInspection();
+
   const submit = useCallback(async () => {
     setBusy(true);
     try {
-      const created = await api.createInspection({
+      const created = await createInspection.mutateAsync({
         kind,
         ref_no: refNo.trim(),
         product_name: product.trim(),
@@ -604,7 +600,7 @@ function NewInspection({
     } finally {
       setBusy(false);
     }
-  }, [kind, onDone, onError, product, qty, refNo, serial, severity]);
+  }, [createInspection, kind, onDone, onError, product, qty, refNo, serial, severity]);
 
   return (
     <Card level={2} style={styles.form}>

@@ -6,13 +6,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { CompanyNotice } from '../api/types';
+import { useNotices, usePostNotice } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
-import { messageOf } from '../auth/session';
 import {
   AccessDenied,
   Button,
@@ -23,6 +20,7 @@ import {
   SectionHeader,
   TextField,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { colors, formatDate, spacing, typography } from '../theme';
 
 export default function NoticesScreen() {
@@ -30,62 +28,43 @@ export default function NoticesScreen() {
   const canView = can('Notifications', 'view');
   const canPost = can('Notifications', 'create');
 
-  const [notices, setNotices] = useState<CompanyNotice[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const noticesQuery = useNotices({ enabled: canView });
+  const postNotice = usePostNotice();
+
+  const notices = noticesQuery.data ?? [];
+
+  const [formError, setFormError] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState({ title: '', body: '' });
 
-  const load = useCallback(async () => {
-    if (!canView) {
-      setLoading(false);
-      return;
-    }
-    try {
-      setError(null);
-      setNotices(await api.notices());
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load announcements'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [canView]);
+  const error = formError ?? noticesQuery.error?.message ?? postNotice.error?.message ?? null;
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  useRefreshOnFocus(noticesQuery.refetch);
 
-  const post = useCallback(async () => {
+  const post = useCallback(() => {
     if (draft.title.trim().length < 2) {
-      setError('Give the announcement a title of at least 2 characters.');
+      setFormError('Give the announcement a title of at least 2 characters.');
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.postNotice({ title: draft.title.trim(), body: draft.body.trim() });
-      setDraft({ title: '', body: '' });
-      setComposing(false);
-      await load();
-    } catch (e) {
-      setError(messageOf(e, 'Could not post the announcement'));
-    } finally {
-      setBusy(false);
-    }
-  }, [draft, load]);
+    setFormError(null);
+    postNotice.mutate(
+      { title: draft.title.trim(), body: draft.body.trim() },
+      {
+        onSuccess: () => {
+          setDraft({ title: '', body: '' });
+          setComposing(false);
+        },
+      },
+    );
+  }, [draft, postNotice]);
 
   if (!canView) return <AccessDenied module="Notifications" />;
-  if (loading) return <ScreenSkeleton label="Loading announcements" rows={5} />;
+  if (noticesQuery.isLoading) return <ScreenSkeleton label="Loading announcements" rows={5} />;
 
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
-        {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+        {error ? <ErrorBanner message={error} onRetry={() => void noticesQuery.refetch()} /> : null}
         {canPost ? (
           <Button
             label={composing ? 'Cancel' : '+ Post announcement'}
@@ -109,12 +88,9 @@ export default function NoticesScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
+            refreshing={noticesQuery.isFetching}
             tintColor={colors.primary}
-            onRefresh={() => {
-              setRefreshing(true);
-              void load();
-            }}
+            onRefresh={() => void noticesQuery.refetch()}
           />
         }
         ListHeaderComponent={
@@ -140,7 +116,7 @@ export default function NoticesScreen() {
                   multiline
                 />
                 <Text style={styles.hint}>Everyone on the platform receives a notification.</Text>
-                <Button label="Publish" onPress={post} loading={busy} />
+                <Button label="Publish" onPress={post} loading={postNotice.isPending} />
               </Card>
             ) : null}
             <SectionHeader label={`Company · ${notices.length} posted`} />

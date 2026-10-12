@@ -1,11 +1,15 @@
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
+import {
+  useAttendanceCheckIn,
+  useAttendanceCheckOut,
+  useAttendanceMe,
+  useAttendanceRoster,
+  useAttendanceToday,
+} from '../api/hooks';
 import type { AttendanceRow, Roster, RosterRow } from '../api/types';
-import { messageOf } from '../auth/session';
 import {
   Badge,
   Button,
@@ -17,6 +21,7 @@ import {
   ScreenSkeleton,
   SectionHeader,
 } from '../components/ui';
+import { useRefreshOnFocus } from '../hooks';
 import { colors, radius, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<AttendanceRow['status'], string> = {
@@ -56,54 +61,53 @@ function formatDay(iso: string): string {
 }
 
 export default function AttendanceScreen() {
-  const [today, setToday] = useState<AttendanceRow | null>(null);
-  const [history, setHistory] = useState<AttendanceRow[]>([]);
-  const [roster, setRoster] = useState<Roster | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setError(null);
-      const [t, h] = await Promise.all([api.attendanceToday(), api.attendanceMe()]);
-      setToday(t);
-      setHistory(h);
-      try {
-        setRoster(await api.attendanceRoster());
-      } catch {
-        setRoster(null);
-      }
-    } catch (e) {
-      setError(messageOf(e, 'Failed to load attendance'));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const todayQuery = useAttendanceToday();
+  const historyQuery = useAttendanceMe();
+  const rosterQuery = useAttendanceRoster();
+  const checkIn = useAttendanceCheckIn();
+  const checkOut = useAttendanceCheckOut();
 
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
+  const today = todayQuery.data ?? null;
+  const history = historyQuery.data ?? [];
+  const roster = rosterQuery.data ?? null;
+
+  const loading = todayQuery.isLoading || historyQuery.isLoading || rosterQuery.isLoading;
+  const refreshing =
+    !loading &&
+    (todayQuery.isFetching || historyQuery.isFetching || rosterQuery.isFetching);
+
+  const refresh = useCallback(() => {
+    void Promise.all([
+      todayQuery.refetch(),
+      historyQuery.refetch(),
+      rosterQuery.refetch(),
+    ]);
+  }, [todayQuery.refetch, historyQuery.refetch, rosterQuery.refetch]);
+
+  useRefreshOnFocus(refresh);
 
   const act = useCallback(
-    async (fn: () => Promise<AttendanceRow>) => {
+    async (run: () => Promise<unknown>) => {
       setBusy(true);
-      setError(null);
       try {
-        setToday(await fn());
-        setHistory(await api.attendanceMe());
-      } catch (e) {
-        setError(messageOf(e, 'Action failed'));
+        await run();
+      } catch {
+        // `error` from the mutations below renders the banner.
       } finally {
         setBusy(false);
       }
     },
     [],
   );
+
+  const error =
+    todayQuery.error?.message ??
+    historyQuery.error?.message ??
+    checkIn.error?.message ??
+    checkOut.error?.message ??
+    null;
 
   if (loading) return <ScreenSkeleton label="Loading attendance" rows={6} />;
 
@@ -120,15 +124,12 @@ export default function AttendanceScreen() {
         <RefreshControl
           refreshing={refreshing}
           tintColor={colors.primary}
-          onRefresh={() => {
-            setRefreshing(true);
-            void load();
-          }}
+          onRefresh={refresh}
         />
       }
       ListHeaderComponent={
         <View>
-          {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+          {error ? <ErrorBanner message={error} onRetry={() => void refresh()} /> : null}
 
           <SectionHeader label="Today" />
           <Card style={styles.hero}>
@@ -153,7 +154,7 @@ export default function AttendanceScreen() {
             {status === 'absent' ? (
               <Button
                 label="Check in"
-                onPress={() => void act(api.attendanceCheckIn)}
+                onPress={() => void act(() => checkIn.mutateAsync())}
                 loading={busy}
                 style={styles.heroBtn}
               />
@@ -162,7 +163,7 @@ export default function AttendanceScreen() {
               <Button
                 label="Check out"
                 variant="secondary"
-                onPress={() => void act(api.attendanceCheckOut)}
+                onPress={() => void act(() => checkOut.mutateAsync())}
                 loading={busy}
                 style={styles.heroBtn}
               />
