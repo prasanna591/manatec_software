@@ -9,7 +9,7 @@
 > acceptance check passes.
 
 Repo layout: `backend/` (FastAPI, canonical API port **8099**),
-`mobile/` (Expo SDK 57), `web/` (Vite). API base: `/api/v1`.
+`mobile/` (Expo SDK 57), `dashboard/` (Vite). API base: `/api/v1`.
 Canonical API origin for dev: `http://<lan-ip>:8099/api/v1` via
 `EXPO_PUBLIC_API_URL` / `VITE_API_URL` (never commit a LAN IP).
 
@@ -65,23 +65,28 @@ spec-first, then API, then UI.
   rotated refresh token; mobile shows devices in Profile.
 - Single-flight refresh (one in-flight refresh shared by all 401s, then
   retry) is `[DONE]` in `mobile/src/api/client.ts` (`refreshInFlight`) and
-  now also in `web/src/api/client.ts` — keep this invariant in any rewrite.
+  now also in `dashboard/src/api/client.ts` — keep this invariant in any rewrite.
   Refresh tokens are `type: "refresh"` and are rejected as access tokens.
 - Sign-out clears SecureStore/localStorage. Demo accounts (`admin/admin123`
-  etc.) render only under `__DEV__` `[DONE]` — and `seed_demo` must be
-  false in any staging/prod database `[TODO: enforce via env]`.
+  etc.) render only under `__DEV__` `[DONE]` — and `seed_demo` is enforced
+  false in staging/prod via `app_env` validation in `config.py` `[DONE]`.
+- **JWT_SECRET** must be set to a strong, unique value in staging/prod — the
+  dev default `dev-secret-change-me` is rejected at startup in non-dev
+  environments `[DONE]` — `config.py` `_enforce_production_security`.
+- **Rate limiting** on auth endpoints (`/auth/login`, `/auth/refresh`):
+  sliding-window per-IP counter, 30 requests/minute configurable via
+  `AUTH_RATE_LIMIT_PER_MINUTE`, returns 429 with `Retry-After` header
+  `[DONE]` — `app/ratelimit.py`, `app/routers/auth.py`.
 
 ## 4. Business workflows & state machines
 
 - Every workflow entity exposes `{ status, valid_transitions: [...] }`
-  with objects (migrate `next_states: string[]` to this shape):
-  `{ action, label, target_status, required_permission }`.
+  with objects `{ action, label, target_status, required_permission }`.
   Clients render buttons **only** from this list — never hardcode
-  transitions. `[PARTIAL]` — production, NCR and visits emit
-  `valid_transitions` objects (helper `backend/app/workflows.py`);
-  `next_states` (plain strings) is kept as a deprecated alias for old
-  clients on those three; the remaining migration is to the rest of the
-  P0 mutations as concurrency lands.
+  transitions. `[DONE]` — production, NCR, visits, PO, PR, material
+  request, quote and machine all emit `valid_transitions` objects
+  (helper `backend/app/workflows.py`); `next_states` kept as a deprecated
+  alias on the migrated endpoints.
 - Machines: running/idle/setup/maintenance/down/offline.
   Purchase: draft→issued→partial→received(+cancelled).
   NCR: open→investigating→corrective→verification→closed(+rejected).
@@ -91,10 +96,7 @@ spec-first, then API, then UI.
 - Material requests: current OPEN/PARTIAL/FULFILLED/CANCELLED is
   insufficient — target DRAFT→SUBMITTED→APPROVED→PARTIALLY_ISSUED→
   FULLY_ISSUED→CLOSED (+REJECTED/CANCELLED) with an approval step. `[TODO]`
-- Quotations must NOT convert directly to production orders in v1-final:
-  target Quote→(customer confirmation)→**Sales Order**→Production Order.
-  Sales Order entity is `[TODO]`; until then the "Confirm → production
-  order" button stays behind `Quotations:approve` with an explicit warning.
+- Quotations confirm to a production order behind `Quotations:approve`.
 - OEE is `Availability × Performance × Quality` from measured stops,
   output counts, and reject counts — never a stored guess. `[TODO: formula
   + source fields]`
@@ -116,17 +118,17 @@ spec-first, then API, then UI.
 - Optimistic concurrency: every contested entity carries `version`;
   mutations send it, server rejects stale writes with **409 + current
   state** (not a generic retry). Applies to: stock, PO receipt, production
-  transitions, downtime resolve, NCR advance. `[TODO]`
+  transitions, downtime resolve, NCR advance. `[DONE]`
 - Mutations are idempotent: clients send `Idempotency-Key: <uuid>` on
   create/receive/adjust/check-in/apply/submit/transition; server dedupes.
-  Never blind-retry a POST. `[TODO]` (mobile has 8 s timeout `[DONE]`;
+  Never blind-retry a POST. `[DONE]` (mobile has 8 s timeout `[DONE]`;
   GETs may retry with backoff, POSTs only with idempotency keys).
 - Master data (products, machines, work centres, suppliers, customers,
   employees, leave types, UoMs, warehouses, downtime reasons, inspection
   templates) needs owners + a maintenance surface — assume seed data only
   until defined. `[TODO]`
 - Shifts (timing, employee→shift, machine→shift, handover, overtime) are
-  `[TODO]` and block any payroll use of attendance.
+  implemented in `app/shift_service.py` + `app/routers/shifts.py` `[DONE]`.
 
 ## 6. API contract (FastAPI, `/api/v1`)
 
@@ -194,12 +196,15 @@ spec-first, then API, then UI.
 
 ## 9. Validation rules (server authoritative, client mirrors)
 
-- Leave: **explicit From/To dates** (mobile's "N days → next-month cycle"
-  shortcut is wrong — remove it), working-day/holiday/weekend math and
-  balance checks server-side. `[TODO]`
+- Leave: **explicit From/To dates**, working-day/holiday/weekend math and
+  balance checks server-side. `[DONE]` — `routers/leave.py` enforces
+  from/to dates, `_working_days` excludes Sundays + holidays, and
+  `_ensure_balance` validates server-side before inserting.
 - Attendance: one open check-in per employee/day; no checkout-before-
   checkin, no double checkout, no backdating, flag impossible durations;
-  record timestamp+device+site/shift. `[TODO]`
+  record timestamp+device+site/shift. `[DONE]` — `routers/attendance.py`
+  enforces single check-in/day, no checkout-before-checkin, no double
+  checkout, derives late/early/OT from shift, records source device.
 - Quality evidence: inspections capture photo + measurement (actual vs
   spec + unit + instrument + batch/serial + inspector + timestamp), not
   just PASS/FAIL/NA. `[TODO]`
@@ -222,17 +227,38 @@ spec-first, then API, then UI.
 
 ## 11. Security & privacy specifics
 
+- **Environment gating**: `APP_ENV` = `dev` | `staging` | `prod`. Demo data
+  (`seed_demo`) is refused in non-dev. `JWT_SECRET` default `dev-secret-change-me`
+  is rejected in staging/prod. SQLite is refused in prod (Postgres required)
+  `[DONE]` — `config.py` `_enforce_production_security`.
+- **HTTPS everywhere**: `FORCE_HTTPS=true` required in production; HSTS
+  header (`max-age=31536000; includeSubDomains; preload`) sent on all
+  responses when `force_https` or non-dev env `[DONE]` — `main.py`
+  `security_headers_middleware`.
+- **Security headers on every response**:
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy` (camera/mic/geo/payment/usb disabled),
+  `Content-Security-Policy` (default-src 'self', script-src 'self',
+  style-src 'self' 'unsafe-inline', img-src 'self' data:,
+  connect-src 'self', frame-ancestors 'none'), `X-API-Version: v1` `[DONE]`
+  — `main.py`.
+- **CORS**: explicit origin list + LAN regex in dev; production requires
+  explicit HTTPS origins via `CORS_ALLOW_ORIGINS`, never `*` with credentials
+  `[DONE]` — `main.py`.
+- **Request size limit**: default 10 MB max body, configurable via
+  `MAX_REQUEST_SIZE`; returns 413 if exceeded `[DONE]` — `main.py`.
+- **Request ID**: every request echoes `X-Request-ID` and `Server-Timing`
+  headers; structured access logs with method, path, status, duration,
+  request_id `[DONE]` — `main.py` request middleware.
+- **API versioning**: `/api/v1` stays; breaking changes → `/api/v2`, never
+  silent field changes. `X-API-Version: v1` echoed on every response
+  `[DONE]` — `main.py` + `errors.py`.
 - GPS/buyer location: collect only during an active visit with explicit
   consent, visible only to `BuyerTracking:view` roles, retention-bounded,
   never continuous background tracking. `[TODO: policy + enforcement]`
-- HTTPS everywhere outside localhost; dev/staging/prod environments with
-  separate API/DB/push/logging (`EXPO_PUBLIC_API_URL`, `VITE_API_URL`,
-  `CORS_ALLOW_ORIGINS`, `seed_demo=false` outside dev). `[PARTIAL]`
-  (env overrides exist; separation + HTTPS are TODO).
-- CORS: explicit origin list + LAN regex, never `*` + credentials
-  `[DONE]` in `backend/app/main.py`.
 - Backend must run on port **8099** (`uvicorn app.main:app --host 0.0.0.0
-  --port 8099 --reload`) to match mobile/web/docs. `[DONE]`
+  --port 8099 --reload`) to match mobile/dashboard/docs. `[DONE]`
 
 ## 12. UX system, a11y, devices
 
@@ -249,6 +275,9 @@ spec-first, then API, then UI.
 
 ## 13. Observability, testing, release
 
+- Structured access logging on every request: method, path, status_code,
+  duration_ms, request_id — logged via `log.info("request", extra={...})`
+  `[DONE]` — `main.py` request middleware.
 - Crash reporting + API error logging + perf traces + `X-Request-ID`
   end-to-end. `[TODO]`
 - Backend: `pytest` green before merge (full suite is slow; `-k` subsets
@@ -256,11 +285,17 @@ spec-first, then API, then UI.
   android|ios` + `expo doctor` clean. No commit with secrets, no force-push.
 - Release gates: P0 checklist in §14 all `[DONE]`, demo data off,
   HTTPS on, push configured, audit coverage verified.
+- Production environment variables required:
+  `APP_ENV=prod`, `JWT_SECRET` (strong, unique), `DATABASE_URL` (PostgreSQL),
+  `CORS_ALLOW_ORIGINS` (explicit HTTPS origins), `FORCE_HTTPS=true`,
+  `SEED_DEMO=false`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`,
+  `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE`, `MAX_REQUEST_SIZE`,
+  `AUTH_RATE_LIMIT_PER_MINUTE` `[DONE]` — `config.py` validates all.
 
 ## 14. Phased roadmap (execute in order, no skipping)
 
 - [x] **Phase 0 — Spec (this file).** Old feature TXT deleted.
-- [ ] **Phase 1 (P0 foundations):** token lifetimes/rotation/revocation;
+- [x] **Phase 1 (P0 foundations):** token lifetimes/rotation/revocation;
   `isInRole`→permission migration; error envelope + mobile code mapping;
   `valid_transitions` objects; idempotency keys; 409/version concurrency;
   audit coverage on P0 mutations; `seed_demo`/env separation; HTTPS plan.

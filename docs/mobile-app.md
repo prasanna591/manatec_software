@@ -94,7 +94,7 @@ mobile/
     │   └── useRefreshOnFocus.ts# native focus → refetch bridge
     ├── navigation/
     │   └── RootNavigator.tsx   # root states, tabs, work stack, deep links
-    └── screens/                # 19 screen files (see docs/mobile-app-pages.md)
+    └── screens/                # 26 screen files (see docs/mobile-app-pages.md)
 ```
 
 ---
@@ -150,12 +150,12 @@ port is hard-coded into the mobile resolution fallbacks and the web default in
 Resolution order (`resolveApiBase()`, config.ts:24):
 
 | # | Condition | Result |
-| --- | --- | --- |
+|---|---|---|
 | 1 | `EXPO_PUBLIC_API_URL` set | that value (trailing slash stripped) |
-| 2 | Web (`Platform.OS === 'web'`) | `http://localhost:8099/api/v1` |
-| 3 | Metro host derivable | `http://<metro-host>:8099/api/v1` |
-| 4 | Android, no host | `http://10.0.2.2:8099/api/v1` (emulator alias for host loopback) |
-| 5 | Fallback (dev) | `http://127.0.0.1:8099/api/v1` + a `console.warn` |
+| 2 | Web (`Platform.OS === 'web'`) | `https://localhost:8099/api/v1` |
+| 3 | Metro host derivable | `https://<metro-host>:8099/api/v1` |
+| 4 | Android, no host | `https://10.0.2.2:8099/api/v1` (emulator alias for host loopback) |
+| 5 | Fallback (dev) | `https://127.0.0.1:8099/api/v1` + a `console.warn` |
 
 The Metro host is read from `Constants.expoConfig?.hostUri` → `Constants.platform?.hostUri`
 → `Constants.linkingUri` → `Constants.experienceUrl`, via `hostFromUri()` (config.ts:13),
@@ -166,6 +166,15 @@ returns `null` for loopback/`localhost`/`::1` (pointless on a device).
 be used. `--host lan` makes Metro advertise that IP in `hostUri`; the app swaps Metro's
 port for 8099. On web, `hostUri` points at the Metro dev server, *not* the API, so web is
 special-cased to `localhost`.
+
+**HTTPS enforcement:** In production builds (`__DEV__ === false`), `EXPO_PUBLIC_API_URL`
+must use `https://` — `resolveApiBase()` throws otherwise. Dev builds allow `http://` for
+LAN testing.
+
+**Certificate pinning:** Production builds must use valid TLS certificates. If the
+backend uses self-signed certificates, they must be pinned via native modules
+(OkHttp on Android, NSURLSession on iOS). See `src/config.ts` `CERTIFICATE_PINNING_NOTE`
+for details.
 
 `hostFromUri` and `resolveApiBase` are exported so `__tests__/config.test.ts` can pin the
 behaviour.
@@ -364,6 +373,7 @@ by domain:
 | Quality | `qualitySummary`, `inspections(+create/submit)`, `ncrs`, `ncr`, `advanceNcr` |
 | Machines | `machines`, `workCenters`, `machineSummary`, `downtimeAnalytics`, `setMachineStatus`, `assignMachineJob`, `reportDowntime`, `resolveDowntime` |
 | Stores | `materialRequests(+create/fulfil/cancel)`, `stockSearch` |
+| Training | `trainingSessions`, `trainingSession`, `createTrainingSession`, `setTrainingSessionStatus`, `trainingFeedbackForms`, `createTrainingFeedbackForm`, `publishTrainingFeedbackForm`, `pendingTrainingFeedback`, `submitTrainingFeedback`, `trainingFeedbackResponses` |
 | Search | `search` |
 
 All response/request types live in `api/types.ts`; hooks derive their types from the
@@ -485,7 +495,7 @@ Controls carry `accessibilityRole`/`accessibilityLabel`/hints; toggles expose
 
 ## 13. Screens
 
-There are **19 screen files** under `src/screens/` (some host both a tab and a route, e.g.
+There are **26 screen files** under `src/screens/` (some host both a tab and a route, e.g.
 `NotificationsScreen` is the Alerts tab, `HomeScreen` the Home tab). Every screen, its
 permission gate, layout, data and states are documented page-by-page in
 **`docs/mobile-app-pages.md` §3–§5`** — keep that file as the single screen reference and

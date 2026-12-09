@@ -8,6 +8,21 @@ from sqlalchemy.orm import Session
 from . import atp_service, production_service
 from .mfg_helpers import audit
 from .models import Family, Product, Quote, User
+from .workflows import transition_objects, transition_statuses
+
+# Quotation status machine.
+QUOTE_FLOW: dict[str, tuple[str, ...]] = {
+    "new": ("quote_sent", "expired"),
+    "quote_sent": ("confirmed", "expired"),
+    "confirmed": (),
+    "expired": (),
+}
+QUOTE_LABEL = {
+    "new": "New",
+    "quote_sent": "Send to customer",
+    "confirmed": "Confirmed",
+    "expired": "Expired",
+}
 
 
 def gen_quote_no(db: Session) -> str:
@@ -102,6 +117,12 @@ def quote_view(db: Session, quote: Quote) -> dict:
         "status": quote.status,
         "notes": quote.notes,
         "created_at": quote.created_at.isoformat() if quote.created_at else None,
+        "valid_transitions": transition_objects(
+            QUOTE_FLOW.get(quote.status, ()), permission="Quotations:approve", labels=QUOTE_LABEL
+        ),
+        "next_states": transition_statuses(
+            transition_objects(QUOTE_FLOW.get(quote.status, ()), permission="Quotations:approve", labels=QUOTE_LABEL)
+        ),
         "availability": {
             "buildable_now": report.buildable_now,
             "buildable_from_stock": report.ok_for_target,

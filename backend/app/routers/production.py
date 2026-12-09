@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from .. import atp_service, production_service
 from ..db import get_db
 from ..models import ProductionOrder, User
 from ..security import requires
+from ..services import idempotency_check, idempotency_store, require_version
 
 router = APIRouter(prefix="/production", tags=["production"])
 
@@ -72,26 +73,54 @@ def create_order(body: ProductionOrderIn, db: Session = Depends(get_db),
 
 @router.post("/orders/{order_id}/release")
 def release(order_id: int, db: Session = Depends(get_db),
-            actor: User = Depends(requires("Production", "edit"))):
+            actor: User = Depends(requires("Production", "edit")),
+            idem_key: str | None = Header(None, alias="Idempotency-Key"),
+            if_match: int | None = Header(None, alias="If-Match")):
     order = _order_404(db, order_id)
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, order, if_match, "Production order")
     try:
         production_service.release_order(db, order, actor.id)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    order.version = (order.version or 1) + 1
     db.commit()
-    return {"ok": True, "status": order.status}
+    response = {"ok": True, "status": order.status}
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 @router.post("/orders/{order_id}/issue-material")
 def issue_material(order_id: int, db: Session = Depends(get_db),
-                   actor: User = Depends(requires("Production", "edit"))):
+                   actor: User = Depends(requires("Production", "edit")),
+                   idem_key: str | None = Header(None, alias="Idempotency-Key"),
+                   if_match: int | None = Header(None, alias="If-Match")):
     order = _order_404(db, order_id)
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, order, if_match, "Production order")
     try:
         result = production_service.issue_material(db, order, actor.id)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    order.version = (order.version or 1) + 1
     db.commit()
-    return {"ok": True, **result}
+    response = {"ok": True, **result}
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 class StatusIn(BaseModel):
@@ -100,11 +129,25 @@ class StatusIn(BaseModel):
 
 @router.post("/orders/{order_id}/status")
 def set_status(order_id: int, body: StatusIn, db: Session = Depends(get_db),
-               actor: User = Depends(requires("Production", "edit"))):
+               actor: User = Depends(requires("Production", "edit")),
+               idem_key: str | None = Header(None, alias="Idempotency-Key"),
+               if_match: int | None = Header(None, alias="If-Match")):
     order = _order_404(db, order_id)
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, order, if_match, "Production order")
     try:
         production_service.set_status(db, order, body.status, actor.id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    order.version = (order.version or 1) + 1
     db.commit()
-    return {"ok": True, "status": order.status}
+    response = {"ok": True, "status": order.status}
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response

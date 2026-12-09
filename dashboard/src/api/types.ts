@@ -549,3 +549,68 @@ export interface DirectoryEntry {
   username: string | null;
   role: string | null;
 }
+
+// ── TRAINING & FEEDBACK ──────────────────────────────────────────────────
+
+export interface FeedbackQuestion {
+  id: string;
+  question: string;
+  type: 'rating' | 'text' | 'choice' | 'boolean';
+  required: boolean;
+  options: string[];
+}
+
+export interface TrainingSession {
+  id: number;
+  title: string;
+  topic: string;
+  trainer_name: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  location: string;
+  attendee_codes: string[];
+  status: string;
+  notes: string;
+  created_by: number | null;
+  created_at: string;
+  version: number;
+}
+
+export interface TrainingFeedbackForm {
+  id: number;
+  session_id: number;
+  title: string;
+  instructions: string;
+  questions: FeedbackQuestion[];
+  is_published: boolean;
+  created_by: number | null;
+  created_at: string;
+  published_at: string | null;
+}
+
+export interface TrainingFeedbackPending {
+  form_id: number;
+  session_id: number;
+  title: string;
+  instructions: string;
+  questions: FeedbackQuestion[];
+  session_title: string;
+  session_topic: string;
+  scheduled_at: string;
+}
+
+export interface TrainingFeedbackSubmitBody {
+  form_id: number;
+  session_id: number;
+  answers: Record<string, string | number | boolean>;
+}
+
+export interface TrainingFeedbackResponse {
+  id: number;
+  form_id: number;
+  session_id: number;
+  employee_id: number;
+  answers: Record<string, string | number | boolean>;
+  submitted_at: string;
+  version: number;
+}

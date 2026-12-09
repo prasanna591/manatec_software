@@ -23,9 +23,18 @@ export function hostFromUri(uri: string | undefined | null): string | null {
 
 export function resolveApiBase(): string {
   const override = process.env.EXPO_PUBLIC_API_URL;
-  if (override) return override.replace(/\/$/, '');
+  if (override) {
+    const base = override.replace(/\/$/, '');
+    // Production builds must use HTTPS. In dev, HTTP is allowed for LAN testing.
+    if (!__DEV__ && !base.startsWith('https://')) {
+      throw new Error(
+        'EXPO_PUBLIC_API_URL must use https:// in production builds.',
+      );
+    }
+    return base;
+  }
 
-  if (Platform.OS === 'web') return 'http://localhost:8099/api/v1';
+  if (Platform.OS === 'web') return 'https://localhost:8099/api/v1';
 
   const host =
     hostFromUri(Constants.expoConfig?.hostUri) ??
@@ -33,23 +42,44 @@ export function resolveApiBase(): string {
     hostFromUri(Constants.linkingUri) ??
     hostFromUri(Constants.experienceUrl);
 
-  if (host) return `http://${host}:8099/api/v1`;
+  if (host) {
+    const base = `https://${host}:8099/api/v1`;
+    if (!__DEV__) {
+      console.info(
+        '[config] Using HTTPS for production API base: ' + base,
+      );
+    }
+    return base;
+  }
 
   // No usable Metro host. Inside the Android emulator `10.0.2.2` is an alias
   // for the host machine's loopback, while `127.0.0.1` would be the emulator
   // itself — so prefer the alias there. (Physical devices need `--host lan`
   // or EXPO_PUBLIC_API_URL.)
-  if (Platform.OS === 'android') return 'http://10.0.2.2:8099/api/v1';
+  if (Platform.OS === 'android') return 'https://10.0.2.2:8099/api/v1';
 
   if (__DEV__) {
     console.warn(
       '[config] Could not derive the dev host from Metro. API requests will go to ' +
-        '127.0.0.1 and will fail on a physical device. Start the dev server with ' +
-        '`npx expo start --host lan` or set EXPO_PUBLIC_API_URL=http://<your-lan-ip>:8099/api/v1',
+        'https://127.0.0.1:8099/api/v1 and will fail on a physical device. Start the dev server with ' +
+        '`npx expo start --host lan` or set EXPO_PUBLIC_API_URL=https://<your-lan-ip>:8099/api/v1',
     );
   }
 
-  return 'http://127.0.0.1:8099/api/v1';
+  return 'https://127.0.0.1:8099/api/v1';
 }
 
 export const API_BASE = resolveApiBase();
+
+/**
+ * Certificate pinning note (production):
+ * The X2008 biometric terminal and the Manatec API should both present
+ * valid TLS certificates. For mobile, configure Expo's
+ * `expo-build-properties` or use `expo-secure-store` with certificate
+ * pinning via a custom OkHttp (Android) / NSURLSession (iOS) delegate
+ * when the backend TLS certificate is not issued by a public CA.
+ * See: https://docs.expo.dev/versions/latest/sdk/securestore/
+ */
+export const CERTIFICATE_PINNING_NOTE =
+  'Production builds must use HTTPS with valid TLS certificates. ' +
+  'Self-signed certificates must be pinned via native modules.';

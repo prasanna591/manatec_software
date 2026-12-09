@@ -18,10 +18,25 @@ from ..db import get_db
 from ..models import Machine, MachineDowntime, User
 from ..security import requires
 from ..services import as_utc, audit, notify
+from ..workflows import transition_objects, transition_statuses
 
 router = APIRouter(prefix="/machines", tags=["machines"])
 
 MACHINE_STATUSES = ("running", "idle", "setup", "maintenance", "down", "offline")
+
+# Machine status is set freely by the floor, so any status can move to any other
+# (a machine is never "locked" into a single next state).
+MACHINE_FLOW: dict[str, tuple[str, ...]] = {
+    s: tuple(x for x in MACHINE_STATUSES if x != s) for s in MACHINE_STATUSES
+}
+MACHINE_LABEL = {
+    "running": "Running",
+    "idle": "Idle",
+    "setup": "Setup",
+    "maintenance": "Maintenance",
+    "down": "Down",
+    "offline": "Offline",
+}
 
 STATUS_LABEL = {
     "running": "Running",
@@ -69,6 +84,12 @@ def _out(m: Machine, open_stop: MachineDowntime | None) -> dict:
         "work_center": m.work_center,
         "status": m.status,
         "status_label": STATUS_LABEL.get(m.status, m.status),
+        "valid_transitions": transition_objects(
+            MACHINE_FLOW.get(m.status, ()), permission="Machines:edit", labels=MACHINE_LABEL
+        ),
+        "next_states": transition_statuses(
+            transition_objects(MACHINE_FLOW.get(m.status, ()), permission="Machines:edit", labels=MACHINE_LABEL)
+        ),
         "current_job": m.current_job,
         "part_no": m.part_no,
         "operator_name": m.operator_name,
@@ -305,6 +326,21 @@ def set_status(
     db.refresh(m)
     audit(db, actor=user, action=f"status:{body.status}", entity_type="machine", entity_ref=m.code)
     return _out(m, _open_stop(db, m.id))
+
+
+@router.get("/{machine_id}/transitions")
+def machine_transitions(machine_id: int, db: Session = Depends(get_db),
+                        _: User = Depends(requires("Machines", "view"))):
+    m = _machine(db, machine_id)
+    transitions = transition_objects(
+        MACHINE_FLOW.get(m.status, ()), permission="Machines:edit", labels=MACHINE_LABEL
+    )
+    return {
+        "current": m.status,
+        "status": m.status,
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
+    }
 
 
 @router.post("/{machine_id}/job")

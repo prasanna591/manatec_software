@@ -17,8 +17,31 @@ class Base(DeclarativeBase):
 
 def _engine():
     url = get_settings().database_url
-    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
-    return create_engine(url, **kwargs)
+    if url.startswith("sqlite"):
+        # SQLite: single-threaded, no pooling needed.
+        return create_engine(url, connect_args={"check_same_thread": False})
+
+    # PostgreSQL production connection pool.
+    # tune via environment:
+    #   DB_POOL_SIZE        (default 10)
+    #   DB_MAX_OVERFLOW     (default 20)
+    #   DB_POOL_TIMEOUT     (default 30)
+    #   DB_POOL_RECYCLE     (default 1800 seconds / 30 min)
+    import os
+
+    pool_size = int(os.getenv("DB_POOL_SIZE", "10"))
+    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "20"))
+    pool_timeout = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    pool_recycle = int(os.getenv("DB_POOL_RECYCLE", "1800"))
+
+    return create_engine(
+        url,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
+        pool_pre_ping=True,  # detect stale connections before use
+    )
 
 
 engine = _engine()

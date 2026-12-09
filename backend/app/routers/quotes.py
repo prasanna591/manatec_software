@@ -9,6 +9,7 @@ from .. import quote_service
 from ..db import get_db
 from ..models import Quote, User
 from ..security import requires
+from ..workflows import transition_objects, transition_statuses
 
 router = APIRouter(prefix="/quotes", tags=["quotes"])
 
@@ -58,3 +59,19 @@ def confirm_quote(quote_id: int, db: Session = Depends(get_db),
         raise HTTPException(409, str(exc)) from exc
     db.commit()
     return {"ok": True, **result}
+
+
+@router.get("/{quote_id}/transitions")
+def quote_transitions(quote_id: int, db: Session = Depends(get_db),
+                      _: User = Depends(requires("Quotations", "view"))):
+    quote = _quote_404(db, quote_id)
+    transitions = transition_objects(
+        quote_service.QUOTE_FLOW.get(quote.status, ()),
+        permission="Quotations:approve", labels=quote_service.QUOTE_LABEL,
+    )
+    return {
+        "current": quote.status,
+        "status": quote.status,
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
+    }

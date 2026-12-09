@@ -38,6 +38,7 @@ const ROUTE_ICON: Record<ServiceRoute, IoniconName> = {
   Machines: 'hardware-chip',
   MaterialReq: 'file-tray-stacked',
   Quotes: 'document-text',
+  TrainingFeedback: 'chatbubble',
 };
 
 export default function ServicesScreen() {
@@ -68,6 +69,12 @@ export default function ServicesScreen() {
       title: 'Holiday calendar',
       subtitle: 'Plant holidays this year',
       icon: 'sparkles',
+    },
+    {
+      route: 'TrainingFeedback',
+      title: 'Training Feedback',
+      subtitle: 'Rate & review training sessions',
+      icon: 'chatbubble',
     },
   ];
 

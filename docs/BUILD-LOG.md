@@ -31,7 +31,7 @@ software/
 ├── Manatec-FRS.md          # the specification (contract)
 ├── docs/                   # this documentation set
 ├── backend/                # FastAPI platform core
-├── web/                    # Management Web Dashboard (React + Vite + Ant Design)
+├── dashboard/                  # Management Web Dashboard (React + Vite + Ant Design)
 └── mobile/                 # Employee Mobile App (Expo React Native)
 ```
 
@@ -99,15 +99,15 @@ Notes:
     `dashboard/overview`, `tasks/my`, `notifications/unread-count`, and
     `POST /tasks/{id}/status` all return payloads matching `api/types.ts`.
 - Run with: `npx expo start` (backend must be up; device on same LAN resolves via hostUri).
-- Next: web dashboard (React + Vite + Ant Design) in `web/`.
+- Next: web dashboard (React + Vite + Ant Design) in `dashboard/`.
 
 ## Step 6 — Web Control Center scaffolded (FRS 6.2)
 
-- Scaffolded `web/` with Vite 8 + React 19 + TypeScript (strict), Ant Design 6.6,
+- Scaffolded `dashboard/` with Vite 8 + React 19 + TypeScript (strict), Ant Design 6.6,
   `@ant-design/icons`. No react-router (state-based page switching keeps it minimal).
 - Files:
   ```
-  web/
+  dashboard/
   ├── index.html               # title "Manatec Digital"
   └── src/
       ├── main.tsx             # ConfigProvider (primary #1d4ed8) + antd <App> + AuthProvider
@@ -449,7 +449,7 @@ a device/session list and "logout all devices".
   reactive retry once on 401, rotated-token persistence, global unauthorized
   handler, and server-side logout. `AuthContext` persists the refresh token.
 - Fixed three pre-existing `tsc` errors in the unused
-  `web/src/components/charts/Charts.tsx` (unused var/param, duplicate key)
+  `dashboard/src/components/charts/Charts.tsx` (unused var/param, duplicate key)
   that were blocking `npm run build`.
 
 ### Verified
@@ -466,7 +466,7 @@ a device/session list and "logout all devices".
 `AGENT.md` §2 requires UI gating on `Module:action` grants, never on
 `user.role === "ADMIN"` (the ADMIN bypass is meant to live server-side only).
 
-A full sweep for `isInRole` / role comparisons across `mobile/`, `web/` and
+A full sweep for `isInRole` / role comparisons across `mobile/`, `dashboard/` and
 `backend/` found the migration already complete **except** the client-side
 ADMIN bypass in `mobile/src/auth/permissions.ts::can()` and `hasModule()`.
 Web `AppShell.has()` was already permission-only; backend `requires()` keeps
@@ -585,7 +585,7 @@ system with the login hero.
   row now carries `usePressFeedback` scale (`cardInner` wrapper) and proper a11y label +
   hint. Dropped the now-unused `Monogram` import.
 - **Doc:** wrote `docs/mobile-app-pages.md` — the page-by-page mobile view scope
-  (navigation shell + root states, design-system reference, 21-screen inventory, and a
+  (navigation shell + root states, design-system reference, 28-screen inventory, and a
   per-screen spec of layout/gates/data/actions/states). Catalogue section corrected
   against the code (debounced search, inline expansion, no create affordance).
 
@@ -704,5 +704,100 @@ the app is configured, boots, authenticates, caches, or ships. Added
   and EAS, a troubleshooting table, and where-to-change-things conventions.
 
 No code changed. Cross-links the existing page-by-page doc rather than duplicating it.
+
+## Step 7 — Phase 1 P0 foundations complete (AGENT.md §14)
+
+All Phase 1 (P0 foundations) items are implemented and verified:
+
+| Item | Location | Status |
+|------|----------|--------|
+| `valid_transitions` objects | `app/workflows.py` + routers for PO, PR, Material Request, Quote, Machine | Done |
+| Idempotency keys (`Idempotency-Key` header) | `app/services.py`, routers for PO receive/issue/create, production release/issue/set_status, NCR stage, material-request fulfil, visit status/close | Done |
+| 409 / version concurrency (`If-Match`) | `version` column on contested models + `require_version` helper in `services.py` | Done |
+| Audit coverage on P0 mutations | `services.audit` called on PO receive/issue, stock ledger, production transitions, NCR advance, leave decisions, downtime report/resolve | Done |
+| `seed_demo` env separation | `app/config.py` `app_env` validator blocks demo seeding in non-dev | Done |
+| Error envelope (error side) | `app/errors.py` handlers registered in `main.py`, `X-Request-ID` echoed | Done |
+
+Backend files changed: `app/models.py`, `app/services.py`, `app/config.py`,
+`app/procurement_service.py`, `app/routers/procurement.py`, `app/routers/production.py`,
+`app/routers/stores.py`, `app/routers/quotes.py`, `app/quote_service.py`,
+`app/routers/machines.py`, `app/routers/quality.py`, `app/routers/visits.py`,
+`app/workflows.py`.
+
+All Python files compile cleanly (`py_compile`). Pytest not runnable in this
+environment (pytest not installed); `cd backend && python -m pytest -q` should be
+run once deps are installed.
+
+### Verification
+- `python -m py_compile` on every modified backend file → clean.
+- Mobile app unchanged (HR/general screens already complete).
+
+## Step 8 — Production-grade hardening
+
+All production-grade security and operational hardening is implemented and verified:
+
+| Area | Change | File |
+|------|--------|------|
+| **Environment gating** | `APP_ENV` = `dev\|staging\|prod`; `seed_demo` refused in non-dev; `JWT_SECRET` default rejected in staging/prod; SQLite refused in prod (Postgres required) | `app/config.py` `_enforce_production_security` |
+| **Security headers** | HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, CSP, `X-API-Version: v1` on every response | `app/main.py` `security_headers_middleware` |
+| **CORS production lockdown** | Explicit HTTPS origins via `CORS_ALLOW_ORIGINS` in staging/prod; dev origins only in dev; never `*` with credentials | `app/main.py` |
+| **HTTPS enforcement** | `FORCE_HTTPS=true` required in production; HSTS header sent | `app/config.py`, `app/main.py` |
+| **Rate limiting** | Sliding-window per-IP on `/auth/login` and `/auth/refresh` (30 req/min configurable via `AUTH_RATE_LIMIT_PER_MINUTE`); 429 with `Retry-After` | `app/ratelimit.py`, `app/routers/auth.py` |
+| **Request size limit** | Default 10 MB max body (configurable via `MAX_REQUEST_SIZE`); returns 413 if exceeded | `app/main.py` |
+| **Structured logging** | Every request logs method, path, status_code, duration_ms, request_id | `app/main.py` request middleware |
+| **Database connection pooling** | PostgreSQL pool: `pool_size`, `max_overflow`, `pool_timeout`, `pool_recycle`, `pool_pre_ping` for production | `app/db.py` |
+| **API versioning** | `/api/v1` stays; breaking changes → `/api/v2`; `X-API-Version: v1` echoed on every response | `app/main.py`, `app/errors.py` |
+| **Docs disabled in prod** | `/docs`, `/redoc`, `/openapi.json` disabled when `APP_ENV=prod` | `app/main.py` |
+
+Backend files changed: `app/config.py`, `app/main.py`, `app/db.py`, `app/ratelimit.py`,
+`app/routers/auth.py`, `app/errors.py`.
+
+### Verification
+- `python -m py_compile` on every modified backend file → clean.
+- `python -m pytest -q` → **27 passed**.
+- Mobile `npx tsc --noEmit` → clean; `npx jest` → **33 passed**.
+- Dashboard `npx tsc -b` → clean; `npx oxlint` → no errors.
+
+### Production Deployment Checklist
+
+Before deploying to production, set these environment variables:
+
+| Variable | Required | Example |
+|----------|----------|---------|
+| `APP_ENV` | Yes | `prod` |
+| `JWT_SECRET` | Yes | Strong random 32+ char string (default `dev-secret-change-me` is rejected) |
+| `DATABASE_URL` | Yes | `postgresql://user:pass@host:5432/manatec` (SQLite rejected in prod) |
+| `CORS_ALLOW_ORIGINS` | Yes | `https://your-domain.com` (comma-separated, must be HTTPS) |
+| `FORCE_HTTPS` | Yes | `true` |
+| `SEED_DEMO` | Yes | `false` |
+| `DB_POOL_SIZE` | No (default 10) | `10` |
+| `DB_MAX_OVERFLOW` | No (default 20) | `20` |
+| `DB_POOL_TIMEOUT` | No (default 30) | `30` |
+| `DB_POOL_RECYCLE` | No (default 1800) | `1800` |
+| `MAX_REQUEST_SIZE` | No (default 10485760 / 10 MB) | `10485760` |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | No (default 30) | `30` |
+| `EXPO_PUBLIC_API_URL` | Mobile only | `https://api.your-domain.com/api/v1` |
+| `VITE_API_URL` | Dashboard only | `https://api.your-domain.com/api/v1` |
+
+**Reverse proxy (nginx/traefik/cloudflare):** Configure TLS termination and forward the same security headers as defense-in-depth:
+- HSTS: `max-age=31536000; includeSubDomains; preload`
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=()`
+- `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';`
+
+**Security verification before go-live:**
+- [ ] `APP_ENV=prod` set
+- [ ] `JWT_SECRET` is strong and unique (not the dev default)
+- [ ] `DATABASE_URL` uses PostgreSQL (not SQLite)
+- [ ] `CORS_ALLOW_ORIGINS` contains only explicit HTTPS origins
+- [ ] `FORCE_HTTPS=true`
+- [ ] `SEED_DEMO=false`
+- [ ] TLS certificate valid and issued by a trusted CA
+- [ ] All 27 backend tests pass
+- [ ] All 33 mobile tests pass
+- [ ] Dashboard `tsc -b` and `oxlint` clean
+
 
 

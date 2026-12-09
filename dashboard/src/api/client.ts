@@ -17,6 +17,7 @@ import type {
   Employee,
   EmployeeDashboardStats,
   EmployeeImportResult,
+  FeedbackQuestion,
   InventoryLedgerRow,
   LoginResponse,
   Notification,
@@ -32,6 +33,9 @@ import type {
   Supplier,
   Task,
   TaskStatus,
+  TrainingFeedbackForm,
+  TrainingFeedbackResponse,
+  TrainingSession,
   User,
   UserProfile,
 } from './types';
@@ -408,6 +412,60 @@ export const api = {
   createQuote: (body: { product_id: number; qty: number; customer_name?: string; customer_phone?: string; unit_price?: number | null; notes?: string }) =>
     request<Quote>('/quotes', { method: 'POST', body: JSON.stringify(body) }),
   confirmQuote: (id: number) => request<{ ok: boolean; quote_id: number; order_no: string; order_id: number }>(`/quotes/${id}/confirm`, { method: 'POST' }),
+
+  // ── TRAINING & FEEDBACK ────────────────────────────────────────────────
+  trainingSessions: () => request<{ items: TrainingSession[] }>('/training/sessions'),
+  trainingSession: (id: number) => request<TrainingSession>(`/training/sessions/${id}`),
+  createTrainingSession: (body: {
+    title: string;
+    topic?: string;
+    trainer_name?: string;
+    scheduled_at: string;
+    duration_minutes?: number;
+    location?: string;
+    attendee_codes?: string[];
+    notes?: string;
+  }) =>
+    request<TrainingSession>('/training/sessions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  setTrainingSessionStatus: (id: number, status: string) =>
+    request<TrainingSession>(`/training/sessions/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  trainingFeedbackForms: (session_id?: number) => {
+    const q = new URLSearchParams();
+    if (session_id != null) q.set('session_id', String(session_id));
+    const s = q.toString();
+    return request<{ items: TrainingFeedbackForm[] }>(`/training/feedback-forms${s ? `?${s}` : ''}`);
+  },
+  createTrainingFeedbackForm: (body: {
+    session_id: number;
+    title?: string;
+    instructions?: string;
+    questions?: FeedbackQuestion[];
+    is_published?: boolean;
+  }) =>
+    request<TrainingFeedbackForm>('/training/feedback-forms', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  publishTrainingFeedbackForm: (form_id: number, is_published: boolean) =>
+    request<TrainingFeedbackForm>(`/training/feedback-forms/${form_id}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({ is_published }),
+    }),
+
+  trainingFeedbackResponses: (session_id?: number, form_id?: number) => {
+    const q = new URLSearchParams();
+    if (session_id != null) q.set('session_id', String(session_id));
+    if (form_id != null) q.set('form_id', String(form_id));
+    const s = q.toString();
+    return request<{ items: TrainingFeedbackResponse[] }>(`/training/feedback/responses${s ? `?${s}` : ''}`);
+  },
 
   analyzeBom: async (inventory: File, master: File, overrides: Record<string, string> = {}) => {
     const fd = new FormData();

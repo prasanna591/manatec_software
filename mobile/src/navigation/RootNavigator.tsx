@@ -36,6 +36,7 @@ import VisitsScreen from '../screens/VisitsScreen';
 import QualityScreen from '../screens/QualityScreen';
 import MachineShopScreen from '../screens/MachineShopScreen';
 import MaterialRequestsScreen from '../screens/MaterialRequestsScreen';
+import TrainingFeedbackScreen from '../screens/TrainingFeedbackScreen';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
@@ -87,6 +88,7 @@ export const SERVICE_ROUTES = {
   Machines: { component: MachineShopScreen, title: 'Machine shop' },
   MaterialReq: { component: MaterialRequestsScreen, title: 'Material requests' },
   Quotes: { component: QuotesScreen, title: 'Quotations' },
+  TrainingFeedback: { component: TrainingFeedbackScreen, title: 'Training Feedback' },
 } as const;
 
 export type ServiceRoute = keyof typeof SERVICE_ROUTES;
@@ -117,6 +119,7 @@ const SERVICES: {
   { name: 'Machines', icon: 'hardware-chip-outline', perm: 'Machines' },
   { name: 'MaterialReq', icon: 'file-tray-stacked-outline', perm: 'MaterialReq' },
   { name: 'Quotes', icon: 'document-text-outline', perm: 'Quotations' },
+  { name: 'TrainingFeedback', icon: 'chatbubble-outline', perm: 'Training' },
 ];
 
 const LOGO = require('../../assets/icon.png');
@@ -303,6 +306,7 @@ const linking: LinkingOptions<any> = {
           Machines: 'work/machines',
           MaterialReq: 'work/material-requests',
           Quotes: 'work/quotes',
+          TrainingFeedback: 'work/training-feedback',
         },
       },
       Notifications: 'notifications',

@@ -30,33 +30,68 @@ Or from the repo root: `make run` (see root `Makefile`).
 - On startup the `lifespan` hook (`app/main.py:50`) calls `seed.init_db()`:
   creates tables, seeds the RBAC matrix, demo users/tasks, and the
   manufacturing spine. All seeding is **idempotent**.
-- Docs UI: `/docs` (Swagger), `/health`, `/`.
-- Tests: `python -m pytest` (33 tests across `tests/test_phase1.py`,
+- Docs UI: `/docs` (Swagger), `/health`, `/`. **Docs endpoints are disabled
+  when `APP_ENV=prod`.**
+- Tests: `python -m pytest` (27 tests across `tests/test_phase1.py`,
   `tests/test_stores.py`, `tests/test_hr.py`). The suite is slow (real DB +
   bcrypt); allow >120 s.
 - Key config (`app/config.py`): `access_token_minutes=30`,
-  `refresh_expire_days=14`, `sync_interval_minutes=15`, `mock_erp_items=54`,
-  `seed_demo=True`, `jwt_secret` (env `JWT_SECRET`).
+  `refresh_expire_days=14`, `mock_erp_items=54`,
+  `seed_demo=True`, `jwt_secret` (env `JWT_SECRET`), `app_env` (`dev`|`staging`|`prod`),
+  `cors_allow_origins`, `force_https`, `max_request_size`,
+  `auth_rate_limit_per_minute`.
+
+### Production environment variables
+
+| Variable | Required | Default | Notes |
+|----------|----------|---------|-------|
+| `APP_ENV` | Yes | `dev` | `dev` \| `staging` \| `prod` |
+| `JWT_SECRET` | Yes | `dev-secret-change-me` | Rejected in staging/prod |
+| `DATABASE_URL` | Yes | `sqlite:///./manatec.db` | PostgreSQL required in prod |
+| `CORS_ALLOW_ORIGINS` | Yes (prod) | `` | Comma-separated HTTPS origins |
+| `FORCE_HTTPS` | Yes (prod) | `false` | Must be `true` in prod |
+| `SEED_DEMO` | Yes | `true` | Must be `false` in staging/prod |
+| `DB_POOL_SIZE` | No | `10` | PostgreSQL pool size |
+| `DB_MAX_OVERFLOW` | No | `20` | PostgreSQL max overflow |
+| `DB_POOL_TIMEOUT` | No | `30` | Pool get timeout (seconds) |
+| `DB_POOL_RECYCLE` | No | `1800` | Pool recycle (seconds) |
+| `MAX_REQUEST_SIZE` | No | `10485760` | Max request body (bytes) |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | No | `30` | Auth endpoint rate limit |
 
 ---
 
 ## 2. App wiring (`app/main.py`)
 
 - `request_id_middleware`: accepts `X-Request-ID` from the client or mints one,
-  stores it on `request.state.request_id`, echoes it on every response.
+  stores it on `request.state.request_id`, echoes it on every response. Also
+  logs structured access logs (method, path, status_code, duration_ms,
+  request_id) and sets `Server-Timing` header.
+- `security_headers_middleware`: applies security headers to **every**
+  response:
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=()`
+  - `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';`
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload` (when `force_https` or non-dev)
+  - `X-API-Version: v1`
+- `request_size_middleware`: rejects requests with body larger than
+  `MAX_REQUEST_SIZE` (default 10 MB) with 413.
 - Exception handlers wrap **all** failure paths into the standard envelope
   (see §6). Registered on the Starlette base class so routing 404s are wrapped too.
-- CORS: explicit dev origins (localhost/127.0.0.1 on 8099, 8081, 19000, 19006,
-  5173) plus a LAN regex (`192.168.*`, `10.*`); extra origins from
-  `CORS_ALLOW_ORIGINS`. Wildcard is never used (incompatible with credentials).
-- Routers registered in `app/main.py:114-141` under `API = "/api/v1"`.
-- `GET /health` → `{status, app, version}`; `GET /` → info.
+- CORS: production requires explicit HTTPS origins via `CORS_ALLOW_ORIGINS`;
+  dev uses localhost/LAN origins + LAN regex. Wildcard is never used
+  (incompatible with credentials).
+- Routers registered in `app/main.py` under `API = "/api/v1"`.
+- `GET /health` → `{status, app, version, env}`; `GET /` → info.
+- Docs endpoints (`/docs`, `/redoc`, `/openapi.json`) disabled when
+  `APP_ENV=prod`.
 
 ---
 
 ## 3. Authentication & sessions
 
-Code: `app/security.py`, `app/sessions.py`, `app/routers/auth.py`.
+Code: `app/security.py`, `app/sessions.py`, `app/routers/auth.py`, `app/ratelimit.py`.
 
 ### Tokens
 - **Access token:** HS256 JWT, 30 min, claims `sub`, `username`, `role`, `type="access"`, `jti`.
@@ -74,11 +109,18 @@ Code: `app/security.py`, `app/sessions.py`, `app/routers/auth.py`.
 - `logout` revokes the current session; `logout-all` revokes every session.
 - Sessions list is per user, newest first.
 
+### Rate limiting
+Auth endpoints (`/auth/login`, `/auth/refresh`) are rate-limited per IP using
+a sliding-window counter. Default limit: 30 requests/minute per IP
+(`AUTH_RATE_LIMIT_PER_MINUTE`). Returns `429 TOO_MANY_REQUESTS` with
+`Retry-After` and `X-RateLimit-*` headers when exceeded. Enforced in
+staging/prod only; dev is unrestricted.
+
 ### Auth endpoints
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | public | OAuth2 login → access + refresh + profile |
-| POST | `/api/v1/auth/refresh` | refresh token | Rotate refresh token → new pair |
+| POST | `/api/v1/auth/login` | public (rate-limited) | OAuth2 login → access + refresh + profile |
+| POST | `/api/v1/auth/refresh` | refresh token (rate-limited) | Rotate refresh token → new pair |
 | GET | `/api/v1/auth/me` | authenticated | Current user profile, role, dept, permissions |
 | GET | `/api/v1/auth/sessions` | authenticated | List active sessions/devices |
 | DELETE | `/api/v1/auth/sessions/{session_id}` | authenticated (own) | Revoke one session |
@@ -496,6 +538,35 @@ catalogue. Gated by the **`Reports`** module.
 | POST | `/api/v1/machines/{machine_id}/downtime` | `Machines:create` | Log downtime |
 | POST | `/api/v1/machines/downtime/{stop_id}/resolve` | `Machines:edit` | Resolve downtime |
 
+### Biometric Devices (`routers/biometrics.py`, `app/shift_service.py`)
+Biometric punch ingestion from terminals (e.g. X2008 serial NCD8242102606)
+and automatic attendance computation.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| POST | `/api/v1/biometrics/punch` | `Attendance:create` | Ingest single punch → auto-compute attendance |
+| POST | `/api/v1/biometrics/process-batch` | `Attendance:create` | Process all unprocessed punches |
+| GET | `/api/v1/biometrics/punches` | `Attendance:view` | List punches (filter by processed/employee) |
+| GET | `/api/v1/biometrics/attendance/{employee_id}` | `Attendance:view` | Attendance history for employee |
+| POST | `/api/v1/biometrics/devices` | `Attendance:create` | Register biometric terminal |
+| GET | `/api/v1/biometrics/devices` | `Attendance:view` | List all devices |
+| GET | `/api/v1/biometrics/devices/{serial_number}` | `Attendance:view` | Get device by serial |
+| POST | `/api/v1/biometrics/devices/{serial_number}/sync` | `Attendance:create` | Mark device as synced |
+| POST | `/api/v1/biometrics/import` | `Attendance:create` | Import Excel/CSV punch data |
+| GET | `/api/v1/biometrics/status-map` | `Attendance:view` | Legacy status → backend status mapping |
+
+Device model fields: `device_name`, `serial_number` (unique), `mac_address`,
+`platform`, `face_algorithm`, `mcu_version`, `firmware_version`,
+`system_version`, `last_sync_at`, `is_active`, `notes`.
+
+Import format (Excel/CSV, case-insensitive columns): `Employee`, `Name`,
+`Log Date` (YYYY-MM-DD), `In Time` (HH:MM), `Out Time` (HH:MM), `Worked Hrs`,
+`OT Hrs`, `Late Hrs`, `Log Status`, `Adjustments`.
+
+Legacy status mapping:
+- `present` / `Present (Onduty)` / `Onduty` → `present`
+- `Absent (Half)` / `Workoff` / `Holiday` → `absent`
+
 ---
 
 ## 13. HR, guests, visits
@@ -557,6 +628,87 @@ separately by `BuyerTracking` so the production floor cannot read a live positio
 
 `requires_any` lives only at `routers/visits.py:518` — the sole endpoint where two
 different grants legitimately perform the same action.
+
+### Holidays (`routers/holidays.py`)
+Plant holiday calendar — read for everyone, maintained by Admin.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/holidays` | authenticated | List holidays (optional `?year=`) |
+| POST | `/api/v1/holidays` | `Admin:create` | Create holiday |
+| PUT | `/api/v1/holidays/{holiday_id}` | `Admin:edit` | Update holiday |
+| DELETE | `/api/v1/holidays/{holiday_id}` | `Admin:delete` | Delete holiday |
+
+### Expenses (`routers/expenses.py`)
+Employee expense claims with dept-head/HR approval.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/expenses/me` | `Expenses:view` | My claims |
+| GET | `/api/v1/expenses/approvals` | `Expenses:view` | Claims awaiting my approval |
+| POST | `/api/v1/expenses` | `Expenses:create` | Create claim |
+| POST | `/api/v1/expenses/{claim_id}/approve` | `Expenses:view` (approver) | Approve |
+| POST | `/api/v1/expenses/{claim_id}/reject` | `Expenses:view` (approver) | Reject |
+| POST | `/api/v1/expenses/{claim_id}/cancel` | `Expenses:view` | Cancel own pending claim |
+
+### Overtime (`routers/overtime.py`)
+Employee overtime requests with dept-head/HR approval; approved minutes fold into attendance.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/overtime/me` | `Overtime:view` | My requests |
+| GET | `/api/v1/overtime/approvals` | `Overtime:view` | Requests awaiting my approval |
+| POST | `/api/v1/overtime` | `Overtime:create` | Create request (15–720 min) |
+| POST | `/api/v1/overtime/{req_id}/approve` | `Overtime:view` (approver) | Approve → folds into attendance OT |
+| POST | `/api/v1/overtime/{req_id}/reject` | `Overtime:view` (approver) | Reject |
+| POST | `/api/v1/overtime/{req_id}/cancel` | `Overtime:view` | Cancel own pending request |
+
+### Helpdesk (`routers/helpdesk.py`)
+Internal support tickets (IT / HR / facilities): open → in_progress → resolved → closed.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/helpdesk/me` | `Helpdesk:view` | My tickets |
+| GET | `/api/v1/helpdesk/queue` | `Helpdesk:approve` | Open / in-progress queue |
+| POST | `/api/v1/helpdesk` | `Helpdesk:create` | Create ticket |
+| POST | `/api/v1/helpdesk/{ticket_id}/start` | `Helpdesk:view` (handler) | Take ticket (→ in_progress) |
+| POST | `/api/v1/helpdesk/{ticket_id}/resolve` | `Helpdesk:view` (handler) | Resolve (+ resolution text) |
+| POST | `/api/v1/helpdesk/{ticket_id}/close` | authenticated (owner or handler) | Close (only when resolved) |
+
+### Directory (`routers/directory.py`)
+Read-only employee contact list for every authenticated user.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/directory` | `Directory:view` | Search employees (q, department_id) |
+
+### Training & Feedback (`routers/training.py`)
+Training sessions and post-training feedback. Admins create sessions and
+feedback forms; attendees receive published forms on their mobile app and
+submit responses.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| POST | `/api/v1/training/sessions` | `Training:create` | Create training session |
+| GET | `/api/v1/training/sessions` | `Training:view` | List sessions (filter by status) |
+| GET | `/api/v1/training/sessions/{session_id}` | `Training:view` | Session detail |
+| POST | `/api/v1/training/sessions/{session_id}/status` | `Training:edit` | Change session status |
+| POST | `/api/v1/training/feedback-forms` | `Training:create` | Create feedback form |
+| GET | `/api/v1/training/feedback-forms` | `Training:view` | List forms (filter by session) |
+| POST | `/api/v1/training/feedback-forms/{form_id}/publish` | `Training:edit` | Publish/unpublish form |
+| GET | `/api/v1/training/feedback/pending` | authenticated | Pending forms for current employee |
+| POST | `/api/v1/training/feedback/submit` | authenticated | Submit feedback response |
+| GET | `/api/v1/training/feedback/responses` | `Training:view` | List responses (filter by session/form) |
+
+Training session fields: `title`, `topic`, `trainer_name`, `scheduled_at`,
+`duration_minutes`, `location`, `attendee_codes` (JSON array), `status`
+(`scheduled`/`completed`/`cancelled`), `notes`.
+
+Feedback form fields: `session_id`, `title`, `instructions`, `questions`
+(JSON array: `{id, question, type, required, options}`), `is_published`.
+
+Feedback response fields: `form_id`, `session_id`, `employee_id`, `answers`
+(JSON object mapping question id → answer value), `submitted_at`.
 
 ---
 

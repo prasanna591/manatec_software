@@ -1,7 +1,7 @@
 """Procurement endpoints — buy-list, purchase requisitions, purchase orders, goods receipt, cancel (ported)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,8 @@ from .. import atp_service, procurement_service
 from ..db import get_db
 from ..models import Product, PurchaseOrder, PurchaseRequisition, User
 from ..security import requires
+from ..services import idempotency_check, idempotency_store, require_version
+from ..workflows import transition_objects, transition_statuses
 
 router = APIRouter(prefix="/procurement", tags=["procurement"])
 
@@ -70,33 +72,73 @@ def po_detail(po_id: int, db: Session = Depends(get_db),
     return procurement_service.po_view(db, _po_404(db, po_id))
 
 
+@router.get("/purchase-orders/{po_id}/transitions")
+def po_transitions(po_id: int, db: Session = Depends(get_db),
+                   _: User = Depends(requires("Purchase", "view"))):
+    po = _po_404(db, po_id)
+    transitions = transition_objects(
+        procurement_service.PO_FLOW.get(po.status, ()),
+        permission="Purchase:edit", labels=procurement_service.PO_LABEL,
+    )
+    return {
+        "current": po.status,
+        "status": po.status,
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
+    }
+
+
 @router.post("/purchase-orders", status_code=201)
 def create_po(body: PoCreateIn, db: Session = Depends(get_db),
-              actor: User = Depends(requires("Purchase", "create"))):
+              actor: User = Depends(requires("Purchase", "create")),
+              idem_key: str | None = Header(None, alias="Idempotency-Key")):
     lines = [ln.model_dump() for ln in body.lines]
     if not lines:
         raise HTTPException(422, "lines cannot be empty")
     if not any(float(ln.get("qty", 0)) > 0 for ln in lines):
         raise HTTPException(422, "at least one line must have qty > 0")
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
     try:
         po = procurement_service.create_po(
             db, supplier_id=body.supplier_id, lines=lines, user_id=actor.id, note=body.note)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     db.commit()
-    return procurement_service.po_view(db, po)
+    response = procurement_service.po_view(db, po)
+    if idem_key:
+        idempotency_store(db, idem_key, 201, response)
+    return response
 
 
 @router.post("/purchase-orders/{po_id}/issue")
 def issue_po(po_id: int, db: Session = Depends(get_db),
-             actor: User = Depends(requires("Purchase", "approve"))):
+             actor: User = Depends(requires("Purchase", "approve")),
+             idem_key: str | None = Header(None, alias="Idempotency-Key"),
+             if_match: int | None = Header(None, alias="If-Match")):
     po = _po_404(db, po_id)
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, po, if_match, "Purchase order")
     try:
         procurement_service.issue_po(db, po, actor.id)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    po.version = (po.version or 1) + 1
     db.commit()
-    return procurement_service.po_view(db, po)
+    response = procurement_service.po_view(db, po)
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 class ReceiveLineIn(BaseModel):
@@ -110,15 +152,29 @@ class ReceiveIn(BaseModel):
 
 @router.post("/purchase-orders/{po_id}/receive")
 def receive_po(po_id: int, body: ReceiveIn, db: Session = Depends(get_db),
-               actor: User = Depends(requires("Purchase", "edit"))):
+               actor: User = Depends(requires("Purchase", "edit")),
+               idem_key: str | None = Header(None, alias="Idempotency-Key"),
+               if_match: int | None = Header(None, alias="If-Match")):
     po = _po_404(db, po_id)
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, po, if_match, "Purchase order")
     received = [ln.model_dump() for ln in body.lines]
     try:
         result = procurement_service.receive_po(db, po, received, actor.id)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    po.version = (po.version or 1) + 1
     db.commit()
-    return {"ok": True, "result": result}
+    response = {"ok": True, "result": result}
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 @router.post("/purchase-orders/{po_id}/cancel")
@@ -145,6 +201,10 @@ def _pr_404(db: Session, pr_id: int) -> PurchaseRequisition:
 
 
 def _pr_out(pr: PurchaseRequisition) -> dict:
+    transitions = transition_objects(
+        procurement_service.PR_FLOW.get(pr.status, ()),
+        permission="PurchaseReq:approve", labels=procurement_service.PR_LABEL,
+    )
     return {
         "id": pr.id,
         "pr_no": pr.pr_no,
@@ -154,6 +214,8 @@ def _pr_out(pr: PurchaseRequisition) -> dict:
         "priority": pr.priority,
         "required_date": pr.required_date.isoformat() if pr.required_date else None,
         "status": pr.status,
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
         "lines": pr.lines,
         "created_by": pr.created_by,
         "created_at": pr.created_at.isoformat() if pr.created_at else None,
@@ -175,6 +237,22 @@ def list_prs(status: str | None = None, db: Session = Depends(get_db),
 def pr_detail(pr_id: int, db: Session = Depends(get_db),
               _: User = Depends(requires("PurchaseReq", "view"))):
     return _pr_out(_pr_404(db, pr_id))
+
+
+@router.get("/purchase-requisitions/{pr_id}/transitions")
+def pr_transitions(pr_id: int, db: Session = Depends(get_db),
+                   _: User = Depends(requires("PurchaseReq", "view"))):
+    pr = _pr_404(db, pr_id)
+    transitions = transition_objects(
+        procurement_service.PR_FLOW.get(pr.status, ()),
+        permission="PurchaseReq:approve", labels=procurement_service.PR_LABEL,
+    )
+    return {
+        "current": pr.status,
+        "status": pr.status,
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
+    }
 
 
 class PrSubmitIn(BaseModel):

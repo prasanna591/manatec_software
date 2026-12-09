@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Header, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Department, Employee, Task, User, Visit, VisitNote
 from ..security import requires, requires_any
-from ..services import audit, notify
+from ..services import audit, idempotency_check, idempotency_store, notify, require_version
 from ..workflows import transition_objects, transition_statuses
 
 router = APIRouter(prefix="/visits", tags=["visits"])
@@ -408,12 +408,23 @@ def move_visit(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(requires("Visits", "edit")),
+    idem_key: str | None = Header(None, alias="Idempotency-Key"),
+    if_match: int | None = Header(None, alias="If-Match"),
 ):
     v = db.get(Visit, visit_id)
     if not v:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Visit not found")
     if not _can_view_all(user) and v.created_by != user.id and v.host_user_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not your visit")
+
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, v, if_match, "Visit")
 
     target = body.status.strip().lower()
     if target == "completed":
@@ -455,9 +466,13 @@ def move_visit(
 
     db.commit()
     db.refresh(v)
+    v.version = (v.version or 1) + 1
     audit(db, actor=user, action=f"status:{target}", entity_type="visit", entity_ref=v.visit_no,
           ip=request.client.host if request.client else None)
-    return _serialize(db, v, can_track=_has_tracking_permission(db, user), can_view_all=_can_view_all(user))
+    response = _serialize(db, v, can_track=_has_tracking_permission(db, user), can_view_all=_can_view_all(user))
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 @router.post("/{visit_id}/location")
@@ -514,6 +529,8 @@ def close_visit(
     request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(requires_any(("Visits", "edit"), ("Visits", "approve"))),
+    idem_key: str | None = Header(None, alias="Idempotency-Key"),
+    if_match: int | None = Header(None, alias="If-Match"),
 ):
     """Close with an outcome. A flagged follow-up becomes a real task with a due date.
 
@@ -526,6 +543,15 @@ def close_visit(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Visit not found")
     if not _can_view_all(user) and v.created_by != user.id and v.host_user_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not your visit")
+
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, v, if_match, "Visit")
     if v.status not in CLOSEABLE_FROM:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -570,12 +596,16 @@ def close_visit(
                body=v.next_action or f"Visit {v.visit_no} needs a follow-up",
                priority="high", entity_type="visit", entity_ref=v.visit_no)
 
+    v.version = (v.version or 1) + 1
     db.commit()
     db.refresh(v)
     audit(db, actor=user, action="close", entity_type="visit", entity_ref=v.visit_no,
           after={"followup": body.outcome_followup, "next_action": v.next_action},
           ip=request.client.host if request.client else None)
-    return _serialize(db, v, can_track=_has_tracking_permission(db, user), can_view_all=_can_view_all(user))
+    response = _serialize(db, v, can_track=_has_tracking_permission(db, user), can_view_all=_can_view_all(user))
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 def _has_tracking_permission(db: Session, user: User) -> bool:

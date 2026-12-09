@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Header, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Department, Employee, Inspection, Ncr, Task, User
 from ..security import requires
-from ..services import audit, notify
+from ..services import audit, idempotency_check, idempotency_store, notify, require_version
 from ..workflows import transition_objects, transition_statuses
 
 router = APIRouter(prefix="/quality", tags=["quality"])
@@ -462,11 +462,22 @@ def ncr_stage(
     body: NcrStageIn,
     db: Session = Depends(get_db),
     user: User = Depends(requires("Quality", "edit")),
+    idem_key: str | None = Header(None, alias="Idempotency-Key"),
+    if_match: int | None = Header(None, alias="If-Match"),
 ):
     """Advance the NCR one stage: root cause → corrective action → rework → verification → closed."""
     ncr = db.get(Ncr, ncr_id)
     if not ncr:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "NCR not found")
+
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, ncr, if_match, "NCR")
 
     target = body.status.strip().lower()
     allowed = NCR_FLOW.get(ncr.status, ())
@@ -531,6 +542,10 @@ def ncr_stage(
 
     db.commit()
     db.refresh(ncr)
+    ncr.version = (ncr.version or 1) + 1
     audit(db, actor=user, action=f"ncr:{target}", entity_type="ncr", entity_ref=ncr.ncr_no,
           before={"status": body.status}, after={"status": target})
-    return _ncr_out(db, ncr)
+    response = _ncr_out(db, ncr)
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response

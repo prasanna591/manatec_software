@@ -20,6 +20,7 @@ import type {
   SearchResponse,
   Task,
   TaskStatus,
+  TrainingFeedbackSubmitBody,
   UserProfile,
   VisitStatus,
 } from './types';
@@ -128,6 +129,14 @@ export const queryKeys = {
   materialRequests: { list: ['materialRequests', 'list'] },
   stores: { stockSearch: (q: string) => ['stores', 'stockSearch', q] },
   search: { global: (q: string) => ['search', 'global', q] },
+  training: {
+    sessions: ['training', 'sessions'],
+    session: (id: number) => ['training', 'session', id],
+    feedbackForms: (session_id?: number) => ['training', 'feedbackForms', session_id],
+    pending: ['training', 'feedback', 'pending'],
+    responses: (session_id?: number, form_id?: number) =>
+      ['training', 'feedback', 'responses', session_id, form_id],
+  },
 } as const;
 
 // ── Auth ────────────────────────────────────────────────────────────────────
@@ -1441,6 +1450,118 @@ export function useGlobalSearch(q: string, options?: QueryOptions<SearchResponse
     queryKey: queryKeys.search.global(q),
     queryFn: () => api.search(q),
     enabled: q.length >= 2,
+    ...options,
+  });
+}
+
+// ── TRAINING & FEEDBACK ──────────────────────────────────────────────────
+
+export function useTrainingSessions(options?: QueryOptions<Result<typeof api.trainingSessions>>) {
+  return useQuery({ queryKey: queryKeys.training.sessions, queryFn: api.trainingSessions, ...options });
+}
+
+export function useTrainingSession(
+  id: number,
+  options?: QueryOptions<Result<typeof api.trainingSession>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.training.session(id),
+    queryFn: () => api.trainingSession(id),
+    enabled: id > 0,
+    ...options,
+  });
+}
+
+export function useCreateTrainingSession(
+  options?: UseMutationOptions<Result<typeof api.createTrainingSession>, Error, Parameters<typeof api.createTrainingSession>[0]>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.createTrainingSession,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.training.sessions });
+    },
+    ...options,
+  });
+}
+
+export function useSetTrainingSessionStatus(
+  options?: UseMutationOptions<Result<typeof api.setTrainingSessionStatus>, Error, { id: number; status: string }>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }) =>
+      api.setTrainingSessionStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.training.sessions });
+    },
+    ...options,
+  });
+}
+
+export function useTrainingFeedbackForms(
+  session_id?: number,
+  options?: QueryOptions<Result<typeof api.trainingFeedbackForms>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.training.feedbackForms(session_id),
+    queryFn: () => api.trainingFeedbackForms(session_id),
+    ...options,
+  });
+}
+
+export function useCreateTrainingFeedbackForm(
+  options?: UseMutationOptions<Result<typeof api.createTrainingFeedbackForm>, Error, Parameters<typeof api.createTrainingFeedbackForm>[0]>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.createTrainingFeedbackForm,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.training.feedbackForms() });
+    },
+    ...options,
+  });
+}
+
+export function usePublishTrainingFeedbackForm(
+  options?: UseMutationOptions<Result<typeof api.publishTrainingFeedbackForm>, Error, { form_id: number; is_published: boolean }>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ form_id, is_published }: { form_id: number; is_published: boolean }) =>
+      api.publishTrainingFeedbackForm(form_id, is_published),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.training.feedbackForms() });
+    },
+    ...options,
+  });
+}
+
+export function usePendingTrainingFeedback(options?: QueryOptions<Result<typeof api.pendingTrainingFeedback>>) {
+  return useQuery({ queryKey: queryKeys.training.pending, queryFn: api.pendingTrainingFeedback, ...options });
+}
+
+export function useSubmitTrainingFeedback(
+  options?: UseMutationOptions<Result<typeof api.submitTrainingFeedback>, Error, TrainingFeedbackSubmitBody>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.submitTrainingFeedback,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.training.pending });
+    },
+    ...options,
+  });
+}
+
+export function useTrainingFeedbackResponses(
+  session_id?: number,
+  form_id?: number,
+  options?: QueryOptions<Result<typeof api.trainingFeedbackResponses>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.training.responses(session_id, form_id),
+    queryFn: () => api.trainingFeedbackResponses(session_id, form_id),
     ...options,
   });
 }

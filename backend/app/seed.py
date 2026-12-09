@@ -97,6 +97,10 @@ _MATRIX: dict[str, list[str]] = {
     # security (MGMT/DH/HR/LOG) additionally admits, checks out and sees all
     # (A + E). Keep the admit gate permission-based, never role-based.
     "Guests":      ["RCEA","RCEA","RC",  "RC",  "RC",  "RC",  "RC", "RCEA","RC", "RC",  "RC",  "RCEA","RC"],
+    # Training sessions and post-training feedback. Admin/HR create sessions and
+    # forms; all employees can view sessions and submit feedback for sessions
+    # they attended.
+    "Training":    ["RCEAXD", "RCEAXD", "RCE", "R", "RCE", "RCE", "R", "R", "R", "R", "R", "RCEAXD", "R"],
 }
 # role columns in the same order as _MATRIX rows
 _COLS = ["MGMT", "DH", "SUP", "PLNR", "OPER", "STORE", "PUR", "LOG", "QINSP", "ENG", "COMM", "HR", "ACC"]

@@ -139,6 +139,14 @@ hints; toggles expose `accessibilityState`.
 | 19 | Quotations | `QuotesScreen` | `Work/Quotes` | `Quotations:view` (`create`/`approve`) |
 | 20 | Alerts | `NotificationsScreen` | Alerts tab | all |
 | 21 | Profile | `ProfileScreen` | Profile tab | all |
+| 22 | Biometric | `BiometricScreen` | standalone (Profile → biometric) | — |
+| 23 | Directory | `DirectoryScreen` | `Work/Directory` | `Directory:view` |
+| 24 | Expenses | `ExpensesScreen` | `Work/Expenses` | `Expenses` (`create`/`approve`) |
+| 25 | Helpdesk | `HelpdeskScreen` | `Work/Helpdesk` | `Helpdesk` |
+| 26 | Holidays | `HolidaysScreen` | `Work/Holidays` | all (create/delete gated) |
+| 27 | Overtime | `OvertimeScreen` | `Work/Overtime` | `Overtime` (`create`/`approve`) |
+| 28 | Shifts | `ShiftsScreen` | `Work/Shifts` | all |
+| 29 | Training Feedback | `TrainingFeedbackScreen` | `Work/TrainingFeedback` | `Training:view` (create feedback `Training:create`) |
 
 ---
 
@@ -400,6 +408,80 @@ hints; toggles expose `accessibilityState`.
   5. **Sign out** (danger) and **Sign out of all devices** (secondary); both with icons.
 - **States:** sessions are best-effort (refetched on focus; failures degrade to an empty
   list, never block the screen).
+
+### 22 · Biometric
+
+- **Purpose:** biometric re-auth convenience (Face ID / fingerprint). **Layout:** full-screen
+  prompt → `expo-local-authentication` result → on success, extends the 24h biometric
+  window; on failure, falls back to password sign-in.
+- **Gate:** not in the Work stack — opened from ProfileScreen's biometric toggle.
+- **States:** idle, authenticating, success, fallback-to-password.
+
+### 23 · Directory
+
+- **Purpose:** employee directory lookup. **Layout (list, refresh):** search field →
+  employee cards (Monogram, name, code, department, role, email, phone).
+- **Gate:** `Directory:view`.
+- **States:** loading, empty ("No employees found."), error, denied.
+
+### 24 · Expenses
+
+- **Purpose:** expense claims + approvals. **Layout (scroll, refresh):**
+  1. **My claims** — list with status badges (`pending`, `approved`, `rejected`,
+     `cancelled`), amount (INR), date, category.
+  2. **Create claim** — toggled form: category (chips) → amount → expense date →
+     description → submit.
+  3. **Approvals (n)** — only with `Expenses:approve`: claim cards with **Approve** /
+     **Reject**.
+- **States:** loading, empty, error, denied, busy.
+
+### 25 · Helpdesk
+
+- **Purpose:** support tickets — raise, track, resolve. **Layout (scroll, refresh):**
+  1. **My tickets** — list with category, priority, status tags.
+  2. **Create ticket** — form: category → subject → description → submit.
+  3. **Queue (n)** — only with `Helpdesk` approve/edit: tickets to take/resolve/close.
+- **States:** loading, empty, error, denied, busy.
+
+### 26 · Holidays
+
+- **Purpose:** plant holiday calendar. **Layout (list, refresh):**
+  1. **Next holiday** card (date, name, kind).
+  2. **Month-grouped listing** — past/future styling, holiday cards (name, date, kind
+     badge, note).
+  3. **Add holiday** — only with permission: name → date → kind → note → submit.
+  4. **Delete holiday** — permission-gated action on each past/future row.
+- **States:** loading, empty, error, denied, busy.
+
+### 27 · Overtime
+
+- **Purpose:** overtime requests + approvals. **Layout (scroll, refresh):**
+  1. **My requests** — list with work date, minutes, reason, status badge.
+  2. **Create request** — form: work date → minutes (15–720) → reason → submit.
+  3. **Approvals (n)** — only with `Overtime:approve`: request cards with **Approve** /
+     **Reject**.
+- **States:** loading, empty, error, denied, busy.
+
+### 28 · Shifts
+
+- **Purpose:** 14-day personal shift roster. **Layout (scroll, refresh):**
+  1. **Today hero card** — shift name + window + check-in status.
+  2. **Next 14 days** — day/date chips, shift labels, OFF/holiday markers.
+  3. **Attendance overlay** — check-in/check-out times from the same-day attendance row.
+- **States:** loading, empty, error.
+
+### 29 · Training Feedback (`Training:view`)
+
+- **Purpose:** submit post-training feedback for sessions the employee attended.
+- **Gate:** `AccessDenied` without `Training:view`. **Layout (list, refresh):**
+  1. **Pending forms** — list of feedback forms published for sessions the employee
+     attended but has not yet responded to. Each card shows form title, session title
+     and topic, session date, instructions, and questions (rating stars, boolean,
+     choice, or text inputs).
+  2. **Submit** — tapping "Submit Feedback" sends answers to the server. Required
+     questions must be answered first. On success, the form is removed from the list
+     and a "Submitted" badge is shown.
+- **States:** loading, empty ("No pending feedback"), error, busy.
 
 ---
 

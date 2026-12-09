@@ -8,6 +8,37 @@ from sqlalchemy.orm import Session
 from .leadtime import resolve_lead_days
 from .mfg_helpers import audit, item_avg_price, items_map, post_ledger
 from .models import Item, PoLine, PurchaseOrder, Supplier, SupplierItem, User
+from .workflows import transition_objects, transition_statuses
+
+# Purchase order status machine (matches models.PurchaseOrder status values).
+PO_FLOW: dict[str, tuple[str, ...]] = {
+    "draft": ("issued", "cancelled"),
+    "issued": ("partial", "completed", "cancelled"),
+    "partial": ("completed", "cancelled"),
+    "completed": ("cancelled",),
+    "cancelled": (),
+}
+PO_LABEL = {
+    "draft": "Draft",
+    "issued": "Issue to supplier",
+    "partial": "Receive partial",
+    "completed": "Mark received",
+    "cancelled": "Cancel",
+}
+
+# Purchase requisition status machine.
+PR_FLOW: dict[str, tuple[str, ...]] = {
+    "draft": ("submitted",),
+    "submitted": ("approved",),
+    "approved": ("po_created",),
+    "po_created": (),
+}
+PR_LABEL = {
+    "draft": "Draft",
+    "submitted": "Submit for approval",
+    "approved": "Approve",
+    "po_created": "PO created",
+}
 
 
 def part_shortages(db: Session, shortages: dict[int, float]) -> list[dict]:
@@ -194,6 +225,12 @@ def po_view(db: Session, po: PurchaseOrder) -> dict:
         "total_value": float(po.total_value or 0),
         "note": po.note,
         "overdue": overdue,
+        "valid_transitions": transition_objects(
+            PO_FLOW.get(po.status, ()), permission="Purchase:edit", labels=PO_LABEL
+        ),
+        "next_states": transition_statuses(
+            transition_objects(PO_FLOW.get(po.status, ()), permission="Purchase:edit", labels=PO_LABEL)
+        ),
         "lines": [
             {
                 "id": l.id,

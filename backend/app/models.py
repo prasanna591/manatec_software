@@ -265,6 +265,7 @@ class MaterialRequest(Base):
     purchase_requisition_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_requisitions.id"), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class PurchaseRequisition(Base):
@@ -422,6 +423,7 @@ class InventoryStock(Base):
     item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), index=True)
     warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"))
     on_hand: Mapped[float] = mapped_column(default=0)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class Supplier(Base):
@@ -460,6 +462,7 @@ class PurchaseOrder(Base):
     note: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class PoLine(Base):
@@ -487,6 +490,7 @@ class ProductionOrder(Base):
     source_quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"), nullable=True)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class ProdOrderLine(Base):
@@ -838,6 +842,7 @@ class Visit(Base):
     meeting_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class VisitNote(Base):
@@ -916,6 +921,7 @@ class Ncr(Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 # --- MACHINES · MACHINE SHOP (FRS 7.2) -------------------------------------
@@ -942,6 +948,7 @@ class Machine(Base):
     oee_pct: Mapped[float] = mapped_column(Float, default=0)
     notes: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
 
 
 class MachineDowntime(Base):
@@ -961,3 +968,160 @@ class MachineDowntime(Base):
     reported_by: Mapped[str] = mapped_column(String(64), default="")
     reported_role: Mapped[str] = mapped_column(String(16), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class IdempotencyKey(Base):
+    """Server-side idempotency cache (AGENT.md §5/§6).
+
+    Clients send ``Idempotency-Key: <uuid>`` on mutating requests. The server
+    stores the first response keyed by that uuid and replays it on duplicates,
+    so a retried POST is never executed twice.
+    """
+    __tablename__ = "idempotency_keys"
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    status_code: Mapped[int] = mapped_column(Integer, default=202)
+    response: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class SalesOrder(Base):
+    """FRS sales order — sits between a confirmed quote and a production order.
+
+    Quote → (customer confirmation) → Sales Order → Production Order (AGENT.md §4).
+    A sales order is not an invoice: accounting/invoices/payments are out of v1,
+    so this stops at the production-order handoff.
+    """
+
+    __tablename__ = "sales_orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    so_no: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    customer_name: Mapped[str] = mapped_column(String(200), default="")
+    customer_phone: Mapped[str] = mapped_column(String(40), default="")
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    qty: Mapped[float] = mapped_column(default=0)
+    unit_price: Mapped[float] = mapped_column(default=0)
+    total_value: Mapped[float] = mapped_column(default=0)
+    promised_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    quote_id: Mapped[int | None] = mapped_column(ForeignKey("quotes.id"), nullable=True, index=True)
+    production_order_id: Mapped[int | None] = mapped_column(
+        ForeignKey("production_orders.id"), nullable=True, index=True
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20), default="draft", index=True
+    )  # draft → confirmed → processing → fulfilled → cancelled
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+# --- Training & Feedback (post-training evaluation) -------------------------
+
+
+class TrainingSession(Base):
+    """A training session run by a trainer for a group of employees.
+
+    After the session, an admin can attach a ``TrainingFeedbackForm`` so that
+    attendees receive a feedback form on their mobile app.
+    """
+
+    __tablename__ = "training_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), index=True)
+    topic: Mapped[str] = mapped_column(String(200), default="")
+    trainer_name: Mapped[str] = mapped_column(String(128), default="")
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    duration_minutes: Mapped[int] = mapped_column(default=60)
+    location: Mapped[str] = mapped_column(String(200), default="")
+    # attendee employee codes, stored as JSON list
+    attendee_codes: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(
+        String(20), default="scheduled", index=True
+    )  # scheduled → completed → cancelled
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+
+class TrainingFeedbackForm(Base):
+    """Feedback form template attached to a training session.
+
+    Questions are stored as JSON: [{id, question, type, required, options?}]
+    type ∈ {rating, text, choice, boolean}.
+    """
+
+    __tablename__ = "training_feedback_forms"
+    __table_args__ = (UniqueConstraint("session_id", name="uq_feedback_form_session"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("training_sessions.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), default="Training Feedback")
+    instructions: Mapped[str] = mapped_column(Text, default="")
+    # JSON array of question definitions
+    questions: Mapped[list] = mapped_column(JSON, default=list)
+    # When true, the form is pushed to attendees' mobile apps
+    is_published: Mapped[bool] = mapped_column(default=False, index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    session: Mapped["TrainingSession"] = relationship()
+
+
+class TrainingFeedbackResponse(Base):
+    """An employee's submitted feedback for a training session."""
+
+    __tablename__ = "training_feedback_responses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    form_id: Mapped[int] = mapped_column(
+        ForeignKey("training_feedback_forms.id", ondelete="CASCADE"), index=True
+    )
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("training_sessions.id", ondelete="CASCADE"), index=True
+    )
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    # JSON object mapping question id → answer value
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+
+    __table_args__ = (
+        UniqueConstraint("form_id", "employee_id", name="uq_feedback_response_employee"),
+    )
+
+
+# --- Biometric Device Registry (X2008 & compatible terminals) ----------------
+
+
+class BiometricDevice(Base):
+    """Registered biometric terminal (e.g. X2008 serial NCD8242102606).
+
+    Tracks device metadata so punches can be attributed to a specific terminal
+    and so the import pipeline knows which device a batch of records came from.
+    """
+
+    __tablename__ = "biometric_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_name: Mapped[str] = mapped_column(String(64), default="X2008")
+    serial_number: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    mac_address: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    platform: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    face_algorithm: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    mcu_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    firmware_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    system_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    is_active: Mapped[bool] = mapped_column(default=True, index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")

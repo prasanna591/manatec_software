@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Employee, Permission, User
+from ..ratelimit import rate_limit_auth
 from ..security import (
     create_access_token,
     decode_token,
@@ -42,6 +43,7 @@ def _profile(db: Session, user: User) -> dict:
 @router.post("/login")
 def login(
     request: Request,
+    _: None = Depends(rate_limit_auth),
     form: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -64,7 +66,12 @@ def login(
 
 
 @router.post("/refresh")
-def refresh(request: Request, body: dict, db: Session = Depends(get_db)):
+def refresh(
+    request: Request,
+    body: dict,
+    _: None = Depends(rate_limit_auth),
+    db: Session = Depends(get_db),
+):
     """Rotate the refresh token: the old one is retired and a new pair issued.
 
     Presenting a token that was already rotated is treated as reuse and revokes

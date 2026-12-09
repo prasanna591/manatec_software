@@ -13,6 +13,7 @@ import type {
   DirectoryEntry,
   DowntimeAnalytics,
   ExpenseClaim,
+  FeedbackQuestion,
   GuestVisit,
   HelpdeskTicket,
   Holiday,
@@ -47,6 +48,11 @@ import type {
   StockResponse,
   Task,
   TaskStatus,
+  TrainingFeedbackForm,
+  TrainingFeedbackPending,
+  TrainingFeedbackResponse,
+  TrainingFeedbackSubmitBody,
+  TrainingSession,
   UserProfile,
   Visit,
   VisitCloseBody,
@@ -751,5 +757,65 @@ export const api = {
   search: (query: string) => {
     const q = new URLSearchParams({ q: query });
     return request<SearchResponse>(`/search?${q.toString()}`);
+  },
+
+  // ── TRAINING & FEEDBACK ────────────────────────────────────────────────
+  trainingSessions: () => request<{ items: TrainingSession[] }>('/training/sessions'),
+  trainingSession: (id: number) => request<TrainingSession>(`/training/sessions/${id}`),
+  createTrainingSession: (body: {
+    title: string;
+    topic?: string;
+    trainer_name?: string;
+    scheduled_at: string;
+    duration_minutes?: number;
+    location?: string;
+    attendee_codes?: string[];
+    notes?: string;
+  }) =>
+    request<TrainingSession>('/training/sessions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  setTrainingSessionStatus: (id: number, status: string) =>
+    request<TrainingSession>(`/training/sessions/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    }),
+
+  trainingFeedbackForms: (session_id?: number) => {
+    const q = new URLSearchParams();
+    if (session_id != null) q.set('session_id', String(session_id));
+    const s = q.toString();
+    return request<{ items: TrainingFeedbackForm[] }>(`/training/feedback-forms${s ? `?${s}` : ''}`);
+  },
+  createTrainingFeedbackForm: (body: {
+    session_id: number;
+    title?: string;
+    instructions?: string;
+    questions?: FeedbackQuestion[];
+    is_published?: boolean;
+  }) =>
+    request<TrainingFeedbackForm>('/training/feedback-forms', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  publishTrainingFeedbackForm: (form_id: number, is_published: boolean) =>
+    request<TrainingFeedbackForm>(`/training/feedback-forms/${form_id}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({ is_published }),
+    }),
+
+  pendingTrainingFeedback: () => request<TrainingFeedbackPending[]>('/training/feedback/pending'),
+  submitTrainingFeedback: (body: TrainingFeedbackSubmitBody) =>
+    request<TrainingFeedbackResponse>('/training/feedback/submit', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  trainingFeedbackResponses: (session_id?: number, form_id?: number) => {
+    const q = new URLSearchParams();
+    if (session_id != null) q.set('session_id', String(session_id));
+    if (form_id != null) q.set('form_id', String(form_id));
+    const s = q.toString();
+    return request<{ items: TrainingFeedbackResponse[] }>(`/training/feedback/responses${s ? `?${s}` : ''}`);
   },
 };

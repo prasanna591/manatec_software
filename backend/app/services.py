@@ -1,11 +1,13 @@
-"""Shared helpers: audit trail (FRS 20.2) and notification creation (FRS 17.2)."""
+"""Shared helpers: audit trail (FRS 20.2), notification creation (FRS 17.2),
+and idempotency / optimistic concurrency (AGENT.md §5/§6)."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from .models import AuditLog, Notification, User
+from .models import AuditLog, IdempotencyKey, Notification, User
 
 
 def as_utc(dt: datetime | None) -> datetime | None:
@@ -19,6 +21,51 @@ def as_utc(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def idempotency_check(db: Session, key: str | None) -> dict | None:
+    """Return a cached response for a completed idempotency key, else None.
+
+    A brand-new key is marked "pending" (202) so a duplicate arriving while the
+    first request is in flight is rejected with 409. A completed key replays
+    its stored response. Returns ``{"__idempotency_conflict__": True}`` when the
+    key is still pending.
+    """
+    if not key:
+        return None
+    row = db.get(IdempotencyKey, key)
+    if row is None:
+        db.add(IdempotencyKey(key=key, status_code=202, response={"detail": "processing"}))
+        db.commit()
+        return None
+    if row.status_code == 202:
+        return {"__idempotency_conflict__": True}
+    return row.response
+
+
+def idempotency_store(db: Session, key: str | None, status_code: int, response: dict) -> None:
+    """Persist (or overwrite) the final response for an idempotency key."""
+    if not key:
+        return
+    row = db.get(IdempotencyKey, key)
+    if row:
+        row.status_code = status_code
+        row.response = response
+    else:
+        db.add(IdempotencyKey(key=key, status_code=status_code, response=response))
+    db.commit()
+
+
+def require_version(db: Session, entity, client_version: int | None, entity_type: str) -> None:
+    """Reject a mutation with 409 + current state when the client's version is stale."""
+    if client_version is None:
+        return
+    if entity.version != client_version:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{entity_type} was updated by another user",
+            headers={"X-Required-Permission": ""},
+        )
 
 
 def audit(

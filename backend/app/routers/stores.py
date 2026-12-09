@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,7 +15,7 @@ from ..models import (
     User,
 )
 from ..security import requires
-from ..services import audit
+from ..services import audit, idempotency_check, idempotency_store, require_version
 from ..stores_service import (
     cancel_request,
     count_take,
@@ -31,8 +31,26 @@ from ..stores_service import (
     summary,
     warehouses,
 )
+from ..workflows import transition_objects, transition_statuses
 
 router = APIRouter(prefix="/stores", tags=["stores"])
+
+# Material request status machine (current model values; the DRAFT→SUBMITTED→
+# APPROVED approval rework is a Phase 2 workflow change, §4 / §14).
+MR_FLOW: dict[str, tuple[str, ...]] = {
+    "open": ("partial", "fulfilled", "cancelled"),
+    "partial": ("fulfilled", "cancelled"),
+    "fulfilled": ("cancelled",),
+    "shortage": ("cancelled",),
+    "cancelled": (),
+}
+MR_LABEL = {
+    "open": "Open",
+    "partial": "Partially issued",
+    "fulfilled": "Fulfilled",
+    "shortage": "Shortage",
+    "cancelled": "Cancelled",
+}
 
 
 def _error(exc: Exception) -> HTTPException:
@@ -100,10 +118,16 @@ def _iss_out(d: MaterialIssue) -> dict:
 
 
 def _mrq_out(d: MaterialRequest) -> dict:
+    transitions = transition_objects(
+        MR_FLOW.get(d.status, ()), permission="MaterialReq:edit", labels=MR_LABEL
+    )
     return {"id": d.id, "req_no": d.req_no, "requester": d.requester,
             "department_id": d.department_id, "purpose_ref": d.purpose_ref,
             "priority": d.priority, "required_date": d.required_date.isoformat() if d.required_date else None,
-            "status": d.status, "lines": d.lines, "created_by": d.created_by,
+            "status": d.status,
+            "valid_transitions": transitions,
+            "next_states": transition_statuses(transitions),
+            "lines": d.lines, "created_by": d.created_by,
             "created_at": d.created_at.isoformat()}
 
 
@@ -203,18 +227,51 @@ def create_material_request(body: RequestIn, db: Session = Depends(get_db),
     return _mrq_out(doc)
 
 
-@router.post("/material-requests/{req_id}/fulfil")
-def fulfil(req_id: int, body: FulfilIn, db: Session = Depends(get_db),
-           actor: User = Depends(requires("MaterialReq", "edit"))):
+@router.get("/material-requests/{req_id}/transitions")
+def mr_transitions(req_id: int, db: Session = Depends(get_db),
+                   _: User = Depends(requires("MaterialReq", "view"))):
     req = db.get(MaterialRequest, req_id)
     if not req:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Material request not found")
+    transitions = transition_objects(
+        MR_FLOW.get(req.status, ()), permission="MaterialReq:edit", labels=MR_LABEL
+    )
+    return {
+        "current": req.status,
+        "status": req.status,
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
+    }
+
+
+@router.post("/material-requests/{req_id}/fulfil")
+def fulfil(req_id: int, body: FulfilIn, db: Session = Depends(get_db),
+           actor: User = Depends(requires("MaterialReq", "edit")),
+           idem_key: str | None = Header(None, alias="Idempotency-Key"),
+           if_match: int | None = Header(None, alias="If-Match")):
+    req = db.get(MaterialRequest, req_id)
+    if not req:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Material request not found")
+
+    if idem_key:
+        cached = idempotency_check(db, idem_key)
+        if cached == {"__idempotency_conflict__"}:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency request in progress, retry")
+        if cached:
+            return cached
+    if if_match is not None:
+        require_version(db, req, if_match, "Material request")
+
     try:
         req = fulfil_request(db, req, warehouse=body.warehouse, actor=actor.username)
     except ValueError as e:
         raise _error(e)
+    req.version = (req.version or 1) + 1
     audit(db, actor=actor, action="fulfil", entity_type="material_request", entity_ref=req.req_no)
-    return _mrq_out(req)
+    response = _mrq_out(req)
+    if idem_key:
+        idempotency_store(db, idem_key, 200, response)
+    return response
 
 
 @router.post("/material-requests/{req_id}/cancel")

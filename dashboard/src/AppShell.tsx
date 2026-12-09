@@ -55,6 +55,7 @@ import ExpensesPage from './pages/ExpensesPage';
 import OvertimePage from './pages/OvertimePage';
 import HelpdeskPage from './pages/HelpdeskPage';
 import DirectoryPage from './pages/DirectoryPage';
+import TrainingPage from './pages/TrainingPage';
 
 const { Header, Sider, Content } = Layout;
 
@@ -74,7 +75,8 @@ type Page =
   | 'helpdesk'
   | 'directory'
   | 'admin'
-  | 'audit';
+  | 'audit'
+  | 'training';
 
 const NAV: { key: Page; icon: ReactNode; label: string; perm: string }[] = [
   { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard', perm: 'Dashboard' },
@@ -91,6 +93,7 @@ const NAV: { key: Page; icon: ReactNode; label: string; perm: string }[] = [
   { key: 'overtime', icon: <FieldTimeOutlined />, label: 'Overtime', perm: 'Overtime' },
   { key: 'helpdesk', icon: <CustomerServiceOutlined />, label: 'Helpdesk', perm: 'Helpdesk' },
   { key: 'directory', icon: <ContactsOutlined />, label: 'Directory', perm: 'Directory' },
+  { key: 'training', icon: <UserOutlined />, label: 'Training', perm: 'Training' },
   { key: 'admin', icon: <TeamOutlined />, label: 'Administration', perm: 'Employees' },
   { key: 'audit', icon: <AuditOutlined />, label: 'Audit log', perm: 'Admin' },
 ];
@@ -129,6 +132,7 @@ export default function AppShell() {
     overtime: 'Overtime',
     helpdesk: 'Helpdesk',
     directory: 'Directory',
+    training: 'Training',
   };
   const visibleNav = useMemo(() => NAV.filter((n) => has(n.perm)), [has]);
 
@@ -304,6 +308,7 @@ export default function AppShell() {
           {page === 'overtime' ? <OvertimePage /> : null}
           {page === 'helpdesk' ? <HelpdeskPage /> : null}
           {page === 'directory' ? <DirectoryPage /> : null}
+          {page === 'training' ? <TrainingPage /> : null}
           {page === 'admin' ? <AdminPage /> : null}
           {page === 'audit' ? <AuditPage /> : null}
         </Content>

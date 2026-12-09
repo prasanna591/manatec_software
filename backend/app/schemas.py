@@ -223,3 +223,167 @@ class AttendanceOut(BaseModel):
     minutes: int | None
 
 
+# --- Training & Feedback schemas ---
+
+
+class TrainingSessionIn(BaseModel):
+    title: str
+    topic: str = ""
+    trainer_name: str = ""
+    scheduled_at: datetime
+    duration_minutes: int = 60
+    location: str = ""
+    attendee_codes: list[str] = []
+    notes: str = ""
+
+
+class TrainingSessionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    topic: str
+    trainer_name: str
+    scheduled_at: datetime
+    duration_minutes: int
+    location: str
+    attendee_codes: list[str]
+    status: str
+    notes: str
+    created_by: int | None
+    created_at: datetime
+    version: int
+
+
+class FeedbackQuestionIn(BaseModel):
+    id: str
+    question: str
+    type: str  # rating | text | choice | boolean
+    required: bool = True
+    options: list[str] = []
+
+
+class TrainingFeedbackFormIn(BaseModel):
+    session_id: int
+    title: str = "Training Feedback"
+    instructions: str = ""
+    questions: list[FeedbackQuestionIn] = []
+    is_published: bool = False
+
+
+class TrainingFeedbackFormOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    session_id: int
+    title: str
+    instructions: str
+    questions: list[dict]
+    is_published: bool
+    created_by: int | None
+    created_at: datetime
+    published_at: datetime | None
+
+
+class TrainingFeedbackSubmitIn(BaseModel):
+    form_id: int
+    session_id: int
+    answers: dict  # {question_id: answer_value}
+
+
+class TrainingFeedbackResponseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    form_id: int
+    session_id: int
+    employee_id: int
+    answers: dict
+    submitted_at: datetime
+    version: int
+
+
+class TrainingFeedbackPending(BaseModel):
+    """A feedback form pending for an employee to fill out."""
+    form_id: int
+    session_id: int
+    title: str
+    instructions: str
+    questions: list[dict]
+    session_title: str
+    session_topic: str
+    scheduled_at: datetime
+
+
+# --- Biometric Device Registry & Import schemas ---
+
+
+class BiometricDeviceIn(BaseModel):
+    device_name: str = "X2008"
+    serial_number: str
+    mac_address: str | None = None
+    platform: str | None = None
+    face_algorithm: str | None = None
+    mcu_version: str | None = None
+    firmware_version: str | None = None
+    system_version: str | None = None
+    notes: str = ""
+
+
+class BiometricDeviceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    device_name: str
+    serial_number: str
+    mac_address: str | None
+    platform: str | None
+    face_algorithm: str | None
+    mcu_version: str | None
+    firmware_version: str | None
+    system_version: str | None
+    last_sync_at: datetime | None
+    is_active: bool
+    notes: str
+    created_by: int | None
+    created_at: datetime
+    version: int
+
+
+class BiometricPunchImportRow(BaseModel):
+    """Single row from the existing Roadmap attendance Excel export."""
+    employee: str | None = None  # Employee ID
+    name: str | None = None
+    log_date: str  # Attendance date (YYYY-MM-DD)
+    in_time: str | None = None  # Entry time (HH:MM or HH:MM:SS)
+    out_time: str | None = None  # Exit time (HH:MM or HH:MM:SS)
+    worked_hrs: float | None = None
+    ot_hrs: float | None = None
+    late_hrs: float | None = None
+    log_status: str | None = None  # Present | Present (Onduty) | Absent (Half) | Workoff | Holiday | Onduty
+    adjustments: str | None = None
+
+
+class BiometricPunchImportResult(BaseModel):
+    total_rows: int
+    imported: int
+    skipped: int
+    errors: list[dict] = []
+
+
+# Mapping from legacy Roadmap status values to backend attendance statuses.
+LEGACY_STATUS_MAP: dict[str, str] = {
+    "present": "present",
+    "present (onduty)": "present",
+    "present (on duty)": "present",
+    "absent (half)": "absent",
+    "workoff": "absent",
+    "holiday": "absent",
+    "onduty": "present",
+}
+
+
+def map_legacy_status(status: str | None) -> str:
+    """Map a legacy Roadmap attendance status to a backend status."""
+    if not status:
+        return "absent"
+    key = status.strip().lower()
+    return LEGACY_STATUS_MAP.get(key, "absent")
+
+
