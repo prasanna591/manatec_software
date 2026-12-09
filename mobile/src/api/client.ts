@@ -1,15 +1,21 @@
 import { API_BASE } from '../config';
 import type {
   Activity,
+  AttendanceRegularization,
   AttendanceRow,
+  AttendanceSummary,
   BuyList,
   CatalogProduct,
   CompanyNotice,
   DashboardEmployees,
   DashboardOverview,
   DepartmentStatus,
+  DirectoryEntry,
   DowntimeAnalytics,
+  ExpenseClaim,
   GuestVisit,
+  HelpdeskTicket,
+  Holiday,
   Inspection,
   InspectionKind,
   LeaveBalanceItem,
@@ -21,9 +27,11 @@ import type {
   MachineSummary,
   MaterialRequest,
   MaterialRequestCreateBody,
+  MySchedule,
   Ncr,
   NcrStatus,
   Notification,
+  OvertimeRequest,
   PoReceiptLine,
   PoReceiveResult,
   ProductionOrder,
@@ -31,6 +39,7 @@ import type {
   PurchaseRequisition,
   QualitySummary,
   Quote,
+  RegularizationsResponse,
   Roster,
   SearchResponse,
   SessionInfo,
@@ -380,20 +389,108 @@ export const api = {
   // ── HR common app ────────────────────────────────────────────────────────
   attendanceToday: () => request<AttendanceRow>('/attendance/today'),
   attendanceMe: () => request<AttendanceRow[]>('/attendance/me'),
+  attendanceSummary: (month?: string) =>
+    request<AttendanceSummary>(`/attendance/summary${month ? `?month=${month}` : ''}`),
   attendanceRoster: (date?: string) =>
     request<Roster>(`/attendance/roster${date ? `?for_date=${date}` : ''}`),
   attendanceCheckIn: () => request<AttendanceRow>('/attendance/check-in', { method: 'POST' }),
   attendanceCheckOut: () => request<AttendanceRow>('/attendance/check-out', { method: 'POST' }),
+  attendanceRegularizations: () =>
+    request<RegularizationsResponse>('/attendance/regularizations'),
+  attendanceRegularize: (body: {
+    work_date: string;
+    check_in?: string | null;
+    check_out?: string | null;
+    reason: string;
+  }) =>
+    request<AttendanceRegularization>('/attendance/regularize', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  attendanceRegularizationApprove: (id: number, note = '') =>
+    request<AttendanceRegularization>(`/attendance/regularizations/${id}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+  attendanceRegularizationReject: (id: number, note = '') =>
+    request<AttendanceRegularization>(`/attendance/regularizations/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    }),
+
+  holidays: (year?: number) =>
+    request<Holiday[]>(`/holidays${year ? `?year=${year}` : ''}`),
+  holidayCreate: (body: { name: string; date: string; kind?: string; note?: string }) =>
+    request<Holiday>('/holidays', { method: 'POST', body: JSON.stringify(body) }),
+  holidayDelete: (id: number) =>
+    request<void>(`/holidays/${id}`, { method: 'DELETE' }),
+
+  mySchedule: (days = 14) => request<MySchedule>(`/shifts/me?days=${days}`),
 
   leaveBalances: () => request<{ year: number; items: LeaveBalanceItem[] }>('/leave/balances'),
   leaveMy: () => request<LeaveRequest[]>('/leave/me'),
   leaveApprovals: () => request<LeaveRequest[]>('/leave/approvals'),
   leaveApply: (body: { leave_type: string; from_date: string; to_date: string; reason?: string }) =>
     request<LeaveRequest>('/leave/apply', { method: 'POST', body: JSON.stringify(body) }),
+  leaveCancel: (id: number) =>
+    request<LeaveRequest>(`/leave/${id}/cancel`, { method: 'POST' }),
   leaveApprove: (id: number, note = '') =>
     request<LeaveRequest>(`/leave/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
   leaveReject: (id: number, note = '') =>
     request<LeaveRequest>(`/leave/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+
+  expensesMe: () => request<ExpenseClaim[]>('/expenses/me'),
+  expensesApprovals: () => request<ExpenseClaim[]>('/expenses/approvals'),
+  expenseCreate: (body: {
+    category: string;
+    amount: number;
+    expense_date: string;
+    description: string;
+    receipt_note?: string;
+  }) => request<ExpenseClaim>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
+  expenseApprove: (id: number, note = '') =>
+    request<ExpenseClaim>(`/expenses/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
+  expenseReject: (id: number, note = '') =>
+    request<ExpenseClaim>(`/expenses/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  expenseCancel: (id: number) =>
+    request<ExpenseClaim>(`/expenses/${id}/cancel`, { method: 'POST' }),
+
+  overtimeMe: () => request<OvertimeRequest[]>('/overtime/me'),
+  overtimeApprovals: () => request<OvertimeRequest[]>('/overtime/approvals'),
+  overtimeCreate: (body: { work_date: string; minutes: number; reason: string }) =>
+    request<OvertimeRequest>('/overtime', { method: 'POST', body: JSON.stringify(body) }),
+  overtimeApprove: (id: number, note = '') =>
+    request<OvertimeRequest>(`/overtime/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
+  overtimeReject: (id: number, note = '') =>
+    request<OvertimeRequest>(`/overtime/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  overtimeCancel: (id: number) =>
+    request<OvertimeRequest>(`/overtime/${id}/cancel`, { method: 'POST' }),
+
+  helpdeskMe: () => request<HelpdeskTicket[]>('/helpdesk/me'),
+  helpdeskQueue: () => request<HelpdeskTicket[]>('/helpdesk/queue'),
+  helpdeskCreate: (body: {
+    category: string;
+    subject: string;
+    description: string;
+    priority: string;
+  }) => request<HelpdeskTicket>('/helpdesk', { method: 'POST', body: JSON.stringify(body) }),
+  helpdeskStart: (id: number) =>
+    request<HelpdeskTicket>(`/helpdesk/${id}/start`, { method: 'POST' }),
+  helpdeskResolve: (id: number, resolution: string) =>
+    request<HelpdeskTicket>(`/helpdesk/${id}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolution }),
+    }),
+  helpdeskClose: (id: number) =>
+    request<HelpdeskTicket>(`/helpdesk/${id}/close`, { method: 'POST' }),
+
+  directory: (q = '', departmentId?: number | null) => {
+    const qs = new URLSearchParams();
+    if (q) qs.set('q', q);
+    if (departmentId != null) qs.set('department_id', String(departmentId));
+    const suffix = qs.toString();
+    return request<DirectoryEntry[]>(`/directory${suffix ? `?${suffix}` : ''}`);
+  },
 
   guests: (status?: string) => request<GuestVisit[]>(`/guests${status ? `?status_filter=${status}` : ''}`),
   guestRegister: (body: {
@@ -476,7 +573,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ note }),
     }),
-  createPoFromPr: (id: number, body: any) =>
+  createPoFromPr: (
+    id: number,
+    body: {
+      supplier_id: number;
+      lines: { item_id: number; qty: number; unit_price?: number | null }[];
+      note?: string;
+    },
+  ) =>
     request<PurchaseOrder>(`/procurement/purchase-requisitions/${id}/create-po`, {
       method: 'POST',
       body: JSON.stringify(body),

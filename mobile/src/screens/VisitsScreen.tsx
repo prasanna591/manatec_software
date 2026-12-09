@@ -658,7 +658,7 @@ function RaiseVisitForm({
       </View>
       <SectionHeader label="Hospitality" />
       <View style={styles.filters}>
-        {(['none', 'refreshments', 'lunch', 'full_meals'] as const).map((f) => (
+        {(['none', 'refreshments', 'lunch', 'dinner', 'full_meals', 'veg_meals'] as const).map((f) => (
           <Chip
             key={f}
             label={f === 'none' ? 'None' : f.replace(/_/g, ' ')}

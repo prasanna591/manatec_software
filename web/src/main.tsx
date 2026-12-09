@@ -9,7 +9,7 @@ import { AuthProvider } from './auth/AuthContext';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConfigProvider theme={{ token: { colorPrimary: '#1d4ed8' } }}>
+    <ConfigProvider theme={{ token: { colorPrimary: '#0ea5e9' } }}>
       <AntApp>
         <AuthProvider>
           <App />

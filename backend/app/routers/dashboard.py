@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from collections import Counter
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select

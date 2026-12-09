@@ -48,6 +48,7 @@ export default function ProcurementScreen() {
   const canApprove = can('Purchase', 'approve');
   const canEdit = can('Purchase', 'edit');
   const canCreate = can('Purchase', 'create');
+  const canSeeCatalog = can('Catalog', 'view');
 
   const [tab, setTab] = useState<'buylist' | 'orders'>('buylist');
   const [pick, setPick] = useState<CatalogProduct | null>(null);
@@ -57,7 +58,7 @@ export default function ProcurementScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const productsQuery = useCatalogProducts('', '', { enabled: canView });
+  const productsQuery = useCatalogProducts('', '', { enabled: canSeeCatalog });
   const ordersQuery = usePurchaseOrders({ enabled: canView });
 
   const products = productsQuery.data?.items ?? [];

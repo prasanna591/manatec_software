@@ -10,6 +10,7 @@ It is the companion to:
 | --- | --- |
 | **this file** | architecture, setup, auth/session, data layer, offline, testing, build, troubleshooting |
 | `docs/mobile-app-pages.md` | page-by-page view scope (every screen, top to bottom) and the design system reference |
+| `docs/backend.md` | full backend API + feature reference (every router, endpoint, permission, model, workflow) |
 | `docs/BUILD-LOG.md` | the chronological build history and *why* each decision was made |
 | `Manatec-FRS.md` | the product requirement specification |
 | `AGENT.md` | repo-wide architecture + backend contract (`Module:action`, error envelope) |

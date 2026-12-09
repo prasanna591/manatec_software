@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Department, Employee, Task, User, Visit, VisitNote
-from ..security import get_current_user, requires, requires_any
+from ..security import requires, requires_any
 from ..services import audit, notify
 from ..workflows import transition_objects, transition_statuses
 
@@ -50,7 +50,6 @@ VISIT_FLOW: dict[str, tuple[str, ...]] = {
 CLOSEABLE_FROM = ("meeting", "follow_up")
 
 VISIT_TYPES = ("supplier", "customer", "buyer", "vendor", "guest", "official", "other")
-FOOD_OPTIONS = ("none", "refreshments", "lunch", "dinner", "full_meals", "veg_meals")
 
 # Types where the visitor's live position is useful to the host while en route.
 TRACKABLE_TYPES = ("buyer", "customer", "vendor", "official")
@@ -337,7 +336,6 @@ def create_visit(
     db: Session = Depends(get_db),
     user: User = Depends(requires("Visits", "create")),
 ):
-    now = datetime.now(timezone.utc)
     host_id = body.host_user_id or user.id
     if host_id != user.id and db.get(User, host_id) is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Host user not found")

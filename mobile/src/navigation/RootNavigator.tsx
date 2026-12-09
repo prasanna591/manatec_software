@@ -19,6 +19,12 @@ import ServicesScreen from '../screens/ServicesScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import AttendanceScreen from '../screens/AttendanceScreen';
 import LeaveScreen from '../screens/LeaveScreen';
+import ShiftsScreen from '../screens/ShiftsScreen';
+import HolidaysScreen from '../screens/HolidaysScreen';
+import ExpensesScreen from '../screens/ExpensesScreen';
+import OvertimeScreen from '../screens/OvertimeScreen';
+import HelpdeskScreen from '../screens/HelpdeskScreen';
+import DirectoryScreen from '../screens/DirectoryScreen';
 import GuestScreen from '../screens/GuestScreen';
 import NoticesScreen from '../screens/NoticesScreen';
 import CatalogScreen from '../screens/CatalogScreen';
@@ -64,6 +70,12 @@ function useUnreadBadge(): number {
 export const SERVICE_ROUTES = {
   Attendance: { component: AttendanceScreen, title: 'Attendance' },
   Leave: { component: LeaveScreen, title: 'Leave' },
+  Shifts: { component: ShiftsScreen, title: 'My shift' },
+  Holidays: { component: HolidaysScreen, title: 'Holiday calendar' },
+  Expenses: { component: ExpensesScreen, title: 'Expense claims' },
+  Overtime: { component: OvertimeScreen, title: 'Overtime' },
+  Helpdesk: { component: HelpdeskScreen, title: 'Helpdesk' },
+  Directory: { component: DirectoryScreen, title: 'Directory' },
   Visits: { component: VisitsScreen, title: 'Visits' },
   Guests: { component: GuestScreen, title: 'Guest visits' },
   Notices: { component: NoticesScreen, title: 'Company notices' },
@@ -86,6 +98,12 @@ const SERVICES: {
 }[] = [
   { name: 'Attendance', icon: 'finger-print-outline' },
   { name: 'Leave', icon: 'calendar-outline' },
+  { name: 'Shifts', icon: 'time-outline' },
+  { name: 'Holidays', icon: 'sparkles-outline' },
+  { name: 'Expenses', icon: 'receipt-outline', perm: 'Expenses' },
+  { name: 'Overtime', icon: 'time-outline', perm: 'Overtime' },
+  { name: 'Helpdesk', icon: 'headset-outline', perm: 'Helpdesk' },
+  { name: 'Directory', icon: 'people-outline', perm: 'Directory' },
   { name: 'Visits', icon: 'walk-outline', perm: 'Visits' },
   // ServicesScreen lists this under "Gate & security" itself; the entry here only
   // mounts the screen and keeps it out of reach for other roles.
@@ -268,6 +286,12 @@ const linking: LinkingOptions<any> = {
           WorkIndex: 'work',
           Attendance: 'work/attendance',
           Leave: 'work/leave',
+          Shifts: 'work/shifts',
+          Holidays: 'work/holidays',
+          Expenses: 'work/expenses',
+          Overtime: 'work/overtime',
+          Helpdesk: 'work/helpdesk',
+          Directory: 'work/directory',
           Visits: 'work/visits',
           Guests: 'work/guests',
           Notices: 'work/notices',
@@ -288,7 +312,13 @@ const linking: LinkingOptions<any> = {
 };
 
 export default function RootNavigator() {
-  const { user, initializing, authError, reconnect, signOut } = useAuth();
+  const {
+    user,
+    initializing,
+    authError,
+    reconnect,
+    signOut,
+  } = useAuth();
 
   if (initializing) return <Splash />;
 
@@ -306,6 +336,9 @@ export default function RootNavigator() {
     );
   }
 
+  // Biometric re-auth is an opt-in convenience in Profile/Login, not a login
+  // gate: tokens are restored during bootstrap, and a server-rejected refresh
+  // cannot be revived by a local biometric prompt. Always fall back to password.
   // LoginScreen is a plain view (no navigation used inside), but it must sit
   // inside the SafeAreaProvider so the hero / inputs are never hidden behind
   // the notch or status bar — previously it rendered edge-to-edge and looked

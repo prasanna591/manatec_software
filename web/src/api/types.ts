@@ -474,3 +474,78 @@ export interface AnalyzerReport {
   blocked: number;
   products: AnalyzerProduct[];
 }
+
+// ── HR self-service ────────────────────────────────────────────────────────
+
+export type ExpenseStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export interface ExpenseClaim {
+  id: number;
+  claim_no: string;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_id: number | null;
+  category: string;
+  amount: number;
+  currency: string;
+  expense_date: string;
+  description: string;
+  receipt_note: string;
+  status: ExpenseStatus;
+  status_label: string;
+  decided_note: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export type OvertimeStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export interface OvertimeRequestRow {
+  id: number;
+  req_no: string;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_id: number | null;
+  work_date: string;
+  minutes: number;
+  reason: string;
+  status: OvertimeStatus;
+  status_label: string;
+  decided_note: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export type HelpdeskStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export interface HelpdeskTicket {
+  id: number;
+  ticket_no: string;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_name: string | null;
+  category: string;
+  subject: string;
+  description: string;
+  priority: string;
+  status: HelpdeskStatus;
+  status_label: string;
+  assigned_to: number | null;
+  assigned_name: string | null;
+  resolution: string;
+  created_at: string;
+  updated_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface DirectoryEntry {
+  employee_id: number;
+  code: string;
+  name: string;
+  department_id: number | null;
+  department_name: string | null;
+  email: string | null;
+  phone: string | null;
+  username: string | null;
+  role: string | null;
+}

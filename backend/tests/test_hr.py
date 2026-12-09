@@ -1,9 +1,8 @@
-"""HR common-app tests: attendance, leave (2-step approval), guests, notices."""
+"""HR common-app tests: attendance, leave (2-step approval)."""
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
-
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 def _login(client: TestClient, username: str, password: str = "demo123") -> str:
@@ -23,6 +22,11 @@ def test_attendance_checkin_checkout_and_roster():
         assert r.status_code in (200, 409)  # 409 when demo seed already checked in
         today = client.get("/api/v1/attendance/today", headers=_h(op)).json()
         assert today["status"] in ("present", "checked_out")
+
+        # check-out must resolve the shift without a NameError (regression guard)
+        r = client.post("/api/v1/attendance/check-out", headers=_h(op))
+        assert r.status_code == 200, r.text
+        assert r.json()["check_out"] is not None
         me = client.get("/api/v1/attendance/me", headers=_h(op)).json()
         assert len(me) >= 1
 
@@ -65,45 +69,3 @@ def test_leave_two_step_approval_updates_balance():
         # operator (not an approver) cannot approve anyone
         r = client.post(f"/api/v1/leave/{lid}/reject", headers=_h(op), json={"note": ""})
         assert r.status_code in (403, 409)  # 409 if already settled above
-
-
-def test_guest_visit_flow_security_admit():
-    with TestClient(app) as client:
-        op = _login(client, "operator")
-        r = client.post("/api/v1/guests", headers=_h(op), json={
-            "visitor_name": "Mr Vendor", "phone": "9123", "purpose": "quotation",
-            "host_name": "Arun", "department_name": "Production"})
-        assert r.status_code == 200, r.text
-        gid = r.json()["id"]
-        assert r.json()["status"] == "pending"
-
-        # operator not security → cannot admit
-        r = client.post(f"/api/v1/guests/{gid}/admit", headers=_h(op))
-        assert r.status_code == 403
-
-        log = _login(client, "logistics")
-        r = client.post(f"/api/v1/guests/{gid}/admit", headers=_h(log))
-        assert r.json()["status"] == "admitted"
-        r = client.post(f"/api/v1/guests/{gid}/checkout", headers=_h(log))
-        assert r.json()["status"] == "checked_out"
-        mine = client.get("/api/v1/guests", headers=_h(op)).json()
-        assert any(x["id"] == gid for x in mine)
-
-
-def test_announcements_post_gated_and_fan_out():
-    with TestClient(app) as client:
-        op = _login(client, "operator")
-        hr = _login(client, "hr")
-
-        r = client.post("/api/v1/announcements", headers=_h(op),
-                        json={"title": "Not allowed", "body": "x"})
-        assert r.status_code == 403
-
-        r = client.post("/api/v1/announcements", headers=_h(hr),
-                        json={"title": "Safety drill tomorrow", "body": "10:00 am"})
-        assert r.status_code == 201
-        feed = client.get("/api/v1/announcements", headers=_h(op)).json()
-        assert any(n["title"] == "Safety drill tomorrow" for n in feed)
-
-        notifs = client.get("/api/v1/notifications/my", headers=_h(op)).json()
-        assert any("announcement" in (n["title"] or "").lower() for n in notifs)

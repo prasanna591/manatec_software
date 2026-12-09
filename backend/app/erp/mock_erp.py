@@ -224,5 +224,3 @@ def get_adapter() -> ERPAdapter:
     return MockERP()
 
 
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)

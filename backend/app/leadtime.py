@@ -35,10 +35,3 @@ def resolve_lead_days(db: Session, item: Item) -> tuple[int, int]:
     return (lo, hi)
 
 
-def max_project_lead_days(db: Session, items: list[Item]) -> int:
-    """Worst-case lead time across a set of items (drives promised date)."""
-    best = 0
-    for it in items:
-        _lo, hi = resolve_lead_days(db, it)
-        best = max(best, hi)
-    return best

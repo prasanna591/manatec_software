@@ -125,6 +125,17 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     return envelope(request, exc.status_code, message)
 
 
+def _jsonable(value: Any) -> Any:
+    """Pydantic puts exception objects in ``ctx``; make errors serialisable."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_jsonable(item) for item in value]
+    return str(value)
+
+
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
@@ -133,7 +144,7 @@ async def validation_exception_handler(
         _422,
         "Request failed validation",
         code="VALIDATION",
-        current={"errors": exc.errors()},
+        current={"errors": [_jsonable(item) for item in exc.errors()]},
     )
 
 

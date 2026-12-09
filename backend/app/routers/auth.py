@@ -13,7 +13,7 @@ from ..security import (
     get_current_user,
     verify_password,
 )
-from ..services import audit, as_utc
+from ..services import as_utc, audit
 from ..sessions import (
     issue_session,
     list_sessions,

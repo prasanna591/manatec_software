@@ -361,14 +361,6 @@ class Item(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-class ItemSubstitute(Base):
-    __tablename__ = "item_substitutes"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
-    alt_item_id: Mapped[int] = mapped_column(ForeignKey("items.id"))
-    preference: Mapped[int] = mapped_column(Integer, default=1)
-
-
 class BomHeader(Base):
     """A revision of a BOM for a finished product OR a sub-assembly item."""
     __tablename__ = "bom_headers"
@@ -531,18 +523,110 @@ class Quote(Base):
 # --- FRS §R20 HR COMMON APP: attendance, leave, guest visits, company notices ---
 
 
+class Shift(Base):
+    """Shift definition — start/end time, grace windows, applicable weekdays."""
+    __tablename__ = "shifts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)  # GEN / MORNING / EVENING / NIGHT
+    name: Mapped[str] = mapped_column(String(128))
+    start_time: Mapped[str] = mapped_column(String(8))   # "HH:MM"
+    end_time: Mapped[str] = mapped_column(String(8))     # "HH:MM"
+    is_night_shift: Mapped[bool] = mapped_column(default=False)  # crosses midnight
+    grace_late_minutes: Mapped[int] = mapped_column(default=0)
+    grace_early_out_minutes: Mapped[int] = mapped_column(default=0)
+    overtime_threshold_minutes: Mapped[int] = mapped_column(default=0)
+    applies_mon: Mapped[bool] = mapped_column(default=True)
+    applies_tue: Mapped[bool] = mapped_column(default=True)
+    applies_wed: Mapped[bool] = mapped_column(default=True)
+    applies_thu: Mapped[bool] = mapped_column(default=True)
+    applies_fri: Mapped[bool] = mapped_column(default=True)
+    applies_sat: Mapped[bool] = mapped_column(default=False)
+    applies_sun: Mapped[bool] = mapped_column(default=False)
+    active: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EmployeeShift(Base):
+    """Employee → shift assignment with effective date window."""
+    __tablename__ = "employee_shifts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    shift_id: Mapped[int] = mapped_column(ForeignKey("shifts.id"), index=True)
+    effective_from: Mapped[date] = mapped_column(Date)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    is_primary: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class BiometricPunch(Base):
+    """Raw biometric punch from a terminal; processed into Attendance automatically."""
+    __tablename__ = "biometric_punches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_code: Mapped[str] = mapped_column(String(32), index=True)
+    punch_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    punch_type: Mapped[str] = mapped_column(String(8))  # IN | OUT
+    device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source: Mapped[str] = mapped_column(default="biometric")  # biometric | manual | api
+    processed: Mapped[bool] = mapped_column(default=False, index=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    attendance_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Attendance(Base):
-    """One row per employee per work day — check-in/check-out self-service."""
+    """One row per employee per work day — check-in/check-out self-service + shift-derived."""
     __tablename__ = "attendance"
     __table_args__ = (UniqueConstraint("employee_id", "work_date", name="uq_attendance_day"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
     work_date: Mapped[date] = mapped_column(Date, index=True)
+    shift_id: Mapped[int | None] = mapped_column(ForeignKey("shifts.id"), nullable=True, index=True)
+    scheduled_in: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    scheduled_out: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     check_in: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     check_out: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    late_minutes: Mapped[int] = mapped_column(default=0)
+    early_out_minutes: Mapped[int] = mapped_column(default=0)
+    overtime_minutes: Mapped[int] = mapped_column(default=0)
+    status: Mapped[str] = mapped_column(String(16), default="absent", index=True)  # present/late/absent/half_day
     note: Mapped[str] = mapped_column(String(200), default="")
-    source: Mapped[str] = mapped_column(String(16), default="mobile")  # mobile | web | seeded
+    source: Mapped[str] = mapped_column(String(16), default="mobile")  # mobile | web | seeded | biometric
+    bio_device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    shift: Mapped["Shift | None"] = relationship()
+
+    @property
+    def minutes(self) -> int | None:
+        if not self.check_in or not self.check_out:
+            return None
+        start = self.check_in if self.check_in.tzinfo else self.check_in.replace(tzinfo=timezone.utc)
+        end = self.check_out if self.check_out.tzinfo else self.check_out.replace(tzinfo=timezone.utc)
+        return max(0, int((end - start).total_seconds() // 60))
+
+
+class AttendanceRegularization(Base):
+    """Request to correct a day's punches (missed check-in/out, wrong time).
+
+    A dept head / HR approves, which updates the underlying Attendance row and
+    recomputes late / early-out / overtime. Times are entered as plant-local
+    ``HH:MM`` and stored on the row as UTC datetimes.
+    """
+    __tablename__ = "attendance_regularizations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, index=True)
+    requested_in: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    requested_out: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending/approved/rejected
+    decided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decided_note: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
 
 
 class LeaveRequest(Base):
@@ -580,6 +664,75 @@ class LeaveBalance(Base):
     year: Mapped[int] = mapped_column(Integer, default=0)
     allocated: Mapped[float] = mapped_column(default=0)
     used: Mapped[float] = mapped_column(default=0)
+
+
+class Holiday(Base):
+    """Plant holiday calendar — excluded from leave day counts and roster planning."""
+    __tablename__ = "holidays"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    date: Mapped[date] = mapped_column(Date, unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="public")  # public | festival | optional
+    note: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ExpenseClaim(Base):
+    """Self-service reimbursement claim with a single approver decision."""
+    __tablename__ = "expense_claims"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    claim_no: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    category: Mapped[str] = mapped_column(String(24), default="other")
+    amount: Mapped[float] = mapped_column(default=0)
+    currency: Mapped[str] = mapped_column(String(8), default="INR")
+    expense_date: Mapped[date] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(Text, default="")
+    receipt_note: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    decided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decided_note: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class OvertimeRequest(Base):
+    """An employee's request to book extra hours; approval feeds attendance OT."""
+    __tablename__ = "overtime_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    req_no: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    work_date: Mapped[date] = mapped_column(Date, index=True)
+    minutes: Mapped[int] = mapped_column(default=0)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    decided_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decided_note: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class HelpdeskTicket(Base):
+    """Internal support ticket (IT / HR / facilities) raised by any employee."""
+    __tablename__ = "helpdesk_tickets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_no: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("departments.id"), nullable=True)
+    category: Mapped[str] = mapped_column(String(24), default="other")
+    subject: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    priority: Mapped[str] = mapped_column(String(16), default="normal")
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    resolution: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class GuestVisit(Base):

@@ -29,7 +29,6 @@ from ..workflows import transition_objects, transition_statuses
 router = APIRouter(prefix="/quality", tags=["quality"])
 
 INSPECTION_KINDS = ("incoming", "in_process", "final")
-SEVERITIES = ("minor", "major", "critical")
 
 NCR_FLOW: dict[str, tuple[str, ...]] = {
     "open": ("investigating", "rejected"),
@@ -78,9 +77,6 @@ CHECKLISTS: dict[str, list[dict]] = {
         {"key": "accessories", "label": "Accessories and documents packed"},
     ],
 }
-
-SEVERITY_COLOR_HINT = {"minor": "warn", "major": "warn", "critical": "danger"}
-
 
 def _insp_no(db: Session, kind: str) -> str:
     stamp = date.today().strftime("%y%m")
@@ -134,6 +130,9 @@ def _ncr_out(db: Session, n: Ncr) -> dict:
         assignee = row[0] if row else None
     dept = db.get(Department, n.department_id) if n.department_id else None
     today = date.today()
+    transitions = transition_objects(
+        NCR_FLOW.get(n.status, ()), permission="Quality:edit", labels=NCR_LABEL
+    )
     return {
         "id": n.id,
         "ncr_no": n.ncr_no,
@@ -144,12 +143,8 @@ def _ncr_out(db: Session, n: Ncr) -> dict:
         "severity": n.severity,
         "status": n.status,
         "status_label": NCR_LABEL.get(n.status, n.status),
-        "valid_transitions": transition_objects(
-            NCR_FLOW.get(n.status, ()), permission="Quality:edit", labels=NCR_LABEL
-        ),
-        "next_states": transition_statuses(
-            transition_objects(NCR_FLOW.get(n.status, ()), permission="Quality:edit", labels=NCR_LABEL)
-        ),
+        "valid_transitions": transitions,
+        "next_states": transition_statuses(transitions),
         "assigned_to": n.assigned_to,
         "assigned_name": assignee or "",
         "department_name": dept.name if dept else "",
@@ -527,9 +522,6 @@ def ncr_stage(
             ncr.reinspection_id = new_insp.id
             audit(db, actor=user, action="create", entity_type="inspection", entity_ref=new_insp.insp_no,
                   after={"ncr_id": ncr.id, "rework_of": orig_insp.insp_no})
-
-    if target == "closed":
-        ncr.closed_at = datetime.now(timezone.utc)
 
     if target == "closed":
         for t in db.scalars(

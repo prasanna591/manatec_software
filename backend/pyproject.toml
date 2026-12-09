@@ -1,0 +1,10 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["app", "tests"]
+
+# Enforceable gate: no undefined names / unused imports and stable import order.
+# Style-only rules that fight FastAPI's Depends(...) defaults (B008) or legacy
+# long lines are intentionally not part of the gate yet.
+[tool.ruff.lint]
+select = ["E9", "F", "I"]

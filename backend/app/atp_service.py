@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from . import bom_service
 from .leadtime import resolve_lead_days
-from .mfg_helpers import available, committed, in_transit, item_avg_price, items_map, on_hand
+from .mfg_helpers import available, committed, in_transit, item_avg_price, on_hand
 from .models import BomHeader, Item, Product
 
 

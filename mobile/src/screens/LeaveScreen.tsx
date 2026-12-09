@@ -1,12 +1,14 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import {
+  useHolidays,
   useLeaveApply,
   useLeaveApprovals,
   useLeaveApprove,
   useLeaveBalances,
+  useLeaveCancel,
   useLeaveMy,
   useLeaveReject,
 } from '../api/hooks';
@@ -48,6 +50,8 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: 'CANCELLED',
 };
 
+const PENDING = new Set(['pending_dept', 'pending_hr']);
+
 interface Form {
   type: string;
   from: string;
@@ -60,21 +64,47 @@ function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function daysBetween(from: string, to: string): number | null {
-  const f = Date.parse(`${from}T00:00:00`);
-  const t = Date.parse(`${to}T00:00:00`);
-  if (Number.isNaN(f) || Number.isNaN(t)) return null;
-  return Math.round((t - f) / 86_400_000) + 1;
+function shortDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/**
+ * Working-day count net of Sundays and plant holidays (matches the backend's
+ * leave day calculation). Saturdays are working days on the shop floor.
+ */
+function workingDaysBetween(
+  from: string,
+  to: string,
+  holidays: Set<string>,
+): { days: number; skipped: number } | null {
+  const f = new Date(`${from}T00:00:00`);
+  const t = new Date(`${to}T00:00:00`);
+  if (Number.isNaN(f.getTime()) || Number.isNaN(t.getTime()) || t < f) return null;
+  let days = 0;
+  let skipped = 0;
+  const cur = new Date(f);
+  while (cur <= t) {
+    const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+    if (cur.getDay() === 0 || holidays.has(iso)) skipped += 1;
+    else days += 1;
+    cur.setDate(cur.getDate() + 1);
+  }
+  return { days, skipped };
 }
 
 export default function LeaveScreen() {
   const balancesQuery = useLeaveBalances();
   const mineQuery = useLeaveMy();
   const approvalsQuery = useLeaveApprovals();
+  const year = new Date().getFullYear();
+  const holidaysQuery = useHolidays(year);
 
   const applyLeave = useLeaveApply();
   const approveLeave = useLeaveApprove();
   const rejectLeave = useLeaveReject();
+  const cancelLeave = useLeaveCancel();
 
   const [form, setForm] = useState<Form | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -82,19 +112,43 @@ export default function LeaveScreen() {
   const balances = balancesQuery.data?.items ?? [];
   const mine = mineQuery.data ?? [];
   const approvals = approvalsQuery.data ?? [];
+  const holidays = holidaysQuery.data ?? [];
+
+  const holidaySet = useMemo(() => new Set(holidays.map((h) => h.date)), [holidays]);
+  const upcomingHolidays = useMemo(() => {
+    const today = todayIso();
+    return holidays.filter((h) => h.date >= today).slice(0, 3);
+  }, [holidays]);
 
   const loading = balancesQuery.isLoading || mineQuery.isLoading || approvalsQuery.isLoading;
   const refreshing =
     !loading &&
-    (balancesQuery.isFetching || mineQuery.isFetching || approvalsQuery.isFetching);
+    (balancesQuery.isFetching ||
+      mineQuery.isFetching ||
+      approvalsQuery.isFetching ||
+      holidaysQuery.isFetching);
 
   const refresh = useCallback(() => {
-    void Promise.all([balancesQuery.refetch(), mineQuery.refetch(), approvalsQuery.refetch()]);
-  }, [balancesQuery.refetch, mineQuery.refetch, approvalsQuery.refetch]);
+    void Promise.all([
+      balancesQuery.refetch(),
+      mineQuery.refetch(),
+      approvalsQuery.refetch(),
+      holidaysQuery.refetch(),
+    ]);
+  }, [
+    balancesQuery.refetch,
+    mineQuery.refetch,
+    approvalsQuery.refetch,
+    holidaysQuery.refetch,
+  ]);
 
   useRefreshOnFocus(refresh);
 
-  const busy = applyLeave.isPending || approveLeave.isPending || rejectLeave.isPending;
+  const busy =
+    applyLeave.isPending ||
+    approveLeave.isPending ||
+    rejectLeave.isPending ||
+    cancelLeave.isPending;
 
   const decide = useCallback(
     (id: number, approve: boolean) => {
@@ -105,11 +159,15 @@ export default function LeaveScreen() {
     [approveLeave, rejectLeave],
   );
 
+  const preview = useMemo(
+    () => (form ? workingDaysBetween(form.from, form.to, holidaySet) : null),
+    [form, holidaySet],
+  );
+
   const apply = useCallback(() => {
     if (!form) return;
-    const days = daysBetween(form.from, form.to);
-    if (!form.type || days === null || days < 1) {
-      setFormError('Pick a from–to range; the "to" date must be on or after "from".');
+    if (!form.type || !preview || preview.days < 1) {
+      setFormError('Pick a from–to range with at least one working day.');
       return;
     }
     setFormError(null);
@@ -122,7 +180,7 @@ export default function LeaveScreen() {
       },
       { onSuccess: () => setForm(null) },
     );
-  }, [form, applyLeave]);
+  }, [form, preview, applyLeave]);
 
   const error =
     formError ??
@@ -132,9 +190,8 @@ export default function LeaveScreen() {
     applyLeave.error?.message ??
     approveLeave.error?.message ??
     rejectLeave.error?.message ??
+    cancelLeave.error?.message ??
     null;
-
-  const rangeDays = form ? daysBetween(form.from, form.to) : null;
 
   if (loading) return <ScreenSkeleton label="Loading leave" tiles={3} rows={4} />;
 
@@ -153,15 +210,32 @@ export default function LeaveScreen() {
     >
       {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
+      <SectionHeader label={`Leave balance · ${balancesQuery.data?.year ?? year}`} />
       <View style={styles.balRow}>
         {balances.map((b) => (
           <Card key={b.leave_type} style={styles.balBox} level={1}>
             <Text style={[styles.balValue, b.available <= 0 && styles.balEmpty]}>{b.available}</Text>
             <Text style={styles.balLabel}>{b.leave_type}</Text>
-            <Text style={styles.balMeta}>of {b.allocated}</Text>
+            <Text style={styles.balMeta}>
+              used {b.used} of {b.allocated}
+            </Text>
           </Card>
         ))}
       </View>
+
+      {upcomingHolidays.length > 0 ? (
+        <Card style={styles.holidayCard} level={1}>
+          <Text style={styles.holidayTitle}>
+            <Ionicons name="sparkles-outline" size={13} color={colors.primary} /> Upcoming holidays
+          </Text>
+          {upcomingHolidays.map((h) => (
+            <View key={h.id} style={styles.holidayRow}>
+              <Text style={styles.holidayName}>{h.name}</Text>
+              <Text style={styles.holidayDate}>{shortDate(h.date)}</Text>
+            </View>
+          ))}
+        </Card>
+      ) : null}
 
       <Button
         label={form ? 'Cancel request' : '+ Apply for leave'}
@@ -173,13 +247,14 @@ export default function LeaveScreen() {
             color={form ? colors.text : '#ffffff'}
           />
         }
-        onPress={() =>
+        onPress={() => {
+          setFormError(null);
           setForm(
             form
               ? null
               : { type: 'casual', from: todayIso(), to: todayIso(), reason: '' },
-          )
-        }
+          );
+        }}
         style={styles.cta}
       />
 
@@ -235,9 +310,21 @@ export default function LeaveScreen() {
 
           <Text style={styles.rangeNote}>
             {form.from} → {form.to}
-            {rangeDays !== null ? ` · ${rangeDays} day${rangeDays === 1 ? '' : 's'}` : ''}
+            {preview
+              ? ` · ${preview.days} working day${preview.days === 1 ? '' : 's'}`
+              : ''}
           </Text>
-          <Button label="Submit for approval" onPress={apply} loading={busy} />
+          {preview && preview.skipped > 0 ? (
+            <Text style={styles.rangeHint}>
+              {preview.skipped} Sunday/holiday day{preview.skipped === 1 ? '' : 's'} excluded
+            </Text>
+          ) : null}
+          <Button
+            label="Submit for approval"
+            onPress={apply}
+            loading={busy}
+            disabled={!preview || preview.days < 1}
+          />
         </Card>
       ) : null}
 
@@ -273,7 +360,20 @@ export default function LeaveScreen() {
       {mine.length === 0 ? (
         <EmptyState title="No leave requests" hint="Apply above to book time off." />
       ) : (
-        mine.map((r) => <LeaveCard key={r.id} request={r} />)
+        mine.map((r) => (
+          <LeaveCard key={r.id} request={r}>
+            {PENDING.has(r.status) ? (
+              <Button
+                label="Withdraw request"
+                variant="secondary"
+                compact
+                style={styles.withdraw}
+                disabled={busy}
+                onPress={() => cancelLeave.mutate(r.id)}
+              />
+            ) : null}
+          </LeaveCard>
+        ))
       )}
     </ScrollView>
   );
@@ -310,6 +410,11 @@ const styles = StyleSheet.create({
   balEmpty: { color: colors.danger },
   balLabel: { ...typography.caption, textTransform: 'capitalize', marginTop: 2, fontWeight: '700' },
   balMeta: { ...typography.caption, fontSize: 10 },
+  holidayCard: { marginTop: spacing.md, paddingVertical: spacing.sm },
+  holidayTitle: { ...typography.caption, fontWeight: '800', color: colors.primary, marginBottom: spacing.xs },
+  holidayRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 },
+  holidayName: { ...typography.body, fontWeight: '600' },
+  holidayDate: { ...typography.caption, color: colors.textLight },
   cta: { marginTop: spacing.lg },
   form: { marginTop: spacing.md },
   fieldBlock: { marginBottom: spacing.md },
@@ -317,7 +422,8 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
   dateRow: { flexDirection: 'row', gap: spacing.md },
   dateField: { flex: 1 },
-  rangeNote: { ...typography.caption, marginBottom: spacing.md },
+  rangeNote: { ...typography.caption, marginBottom: 2 },
+  rangeHint: { ...typography.caption, color: colors.textLight, marginBottom: spacing.md },
   card: { marginBottom: spacing.md },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   cardTitle: { ...typography.body, fontWeight: '700', flex: 1, textTransform: 'capitalize' },
@@ -325,4 +431,5 @@ const styles = StyleSheet.create({
   reason: { ...typography.bodyMuted, marginTop: spacing.sm, fontStyle: 'italic' },
   note: { ...typography.caption, marginTop: 6 },
   btnRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
+  withdraw: { marginTop: spacing.md },
 });

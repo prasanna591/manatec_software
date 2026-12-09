@@ -374,8 +374,6 @@ def reconcile_take(db: Session, take: StockTake, *, actor: str) -> StockTake:
 
 
 def summary(db: Session) -> dict:
-    master = item_master(db)
-
     balances = list_balances(db)
     short = [b for b in balances if b["status"] == "shortage"]
     watch = [b for b in balances if b["status"] == "watch"]

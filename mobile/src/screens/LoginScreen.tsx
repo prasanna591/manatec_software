@@ -14,7 +14,7 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { Button, ErrorBanner } from '../components/ui';
 import { ripple } from '../motion';
-import { colors, radius, spacing, typography, withAlpha } from '../theme';
+import { colors, elevation, radius, spacing, typography, withAlpha } from '../theme';
 
 const DEMO_ACCOUNTS = [
   { username: 'admin', password: 'admin123', role: 'ADMIN', label: 'Administrator' },
@@ -26,11 +26,12 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginScreen() {
-  const { signIn, signingIn, authError } = useAuth();
+  const { signIn, signingIn, authError, biometricAvailable, biometricEnabled, enableBiometrics } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [showBiometricPrompt, setShowBiometricPrompt] = useState(false);
 
   const submit = async () => {
     if (!username.trim() || !password) {
@@ -40,6 +41,8 @@ export default function LoginScreen() {
     setLocalError(null);
     try {
       await signIn(username, password);
+      // Offer biometric sign-in on first successful login when available.
+      if (biometricAvailable && !biometricEnabled) setShowBiometricPrompt(true);
     } catch {
       // surfaced through authError
     }
@@ -152,6 +155,40 @@ export default function LoginScreen() {
               </View>
             </>
           ) : null}
+
+          {showBiometricPrompt ? (
+            <View style={styles.promptCard}>
+              <Text style={styles.promptTitle}>Sign in faster next time</Text>
+              <Text style={styles.promptBody}>
+                Enable Face ID / fingerprint so you can return to the app without typing your password
+                (valid for 24 h).
+              </Text>
+              <View style={styles.promptActions}>
+                <Button
+                  label="Enable biometrics"
+                  onPress={async () => {
+                    try {
+                      await enableBiometrics();
+                      setShowBiometricPrompt(false);
+                    } catch {
+                      setLocalError('Could not enable biometrics.');
+                    }
+                  }}
+                  style={styles.promptBtn}
+                />
+                <Pressable
+                  onPress={() => setShowBiometricPrompt(false)}
+                  style={styles.promptSkip}
+                  accessibilityRole="button"
+                  accessibilityLabel="Skip biometric setup"
+                  {...ripple(colors.muted)}
+                >
+                  <Text style={styles.promptSkipText}>Not now</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -236,4 +273,19 @@ const styles = StyleSheet.create({
   demoChipPressed: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   demoRole: { color: colors.primary, fontWeight: '800', fontSize: 13 },
   demoLabel2: { ...typography.caption, marginTop: 1 },
+  promptCard: {
+    backgroundColor: colors.cardSoft,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginTop: spacing.lg,
+    ...elevation(1),
+  },
+  promptTitle: { ...typography.section, marginBottom: spacing.xs },
+  promptBody: { ...typography.bodyMuted, marginBottom: spacing.md, lineHeight: 20 },
+  promptActions: { flexDirection: 'row', gap: spacing.sm },
+  promptBtn: { flex: 1 },
+  promptSkip: { paddingVertical: spacing.md },
+  promptSkipText: { ...typography.caption, color: colors.muted, fontWeight: '700' },
 });

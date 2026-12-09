@@ -12,13 +12,24 @@ import {
 } from '../api/client';
 import type { LoginResponse, UserProfile } from '../api/types';
 import { storage } from './storage';
-import { cacheProfile, clearCachedProfile, readCachedProfile } from './profileCache';
+import {
+  cacheProfile,
+  clearCachedProfile,
+  readCachedProfile,
+} from './profileCache';
 import {
   anyAction,
   can as canPerm,
   hasModule as hasModulePerm,
   type Action,
 } from './permissions';
+import {
+  authenticateBiometrics,
+  BIOMETRIC_AT_KEY,
+  BIOMETRIC_KEY,
+  isBiometricAvailable,
+  withinBiometricWindow,
+} from './biometrics';
 
 const TOKEN_KEY = 'manatec.access_token';
 const REFRESH_KEY = 'manatec.refresh_token';
@@ -29,6 +40,8 @@ async function clearSession(): Promise<void> {
   await Promise.all([
     storage.remove(TOKEN_KEY),
     storage.remove(REFRESH_KEY),
+    storage.remove(BIOMETRIC_KEY),
+    storage.remove(BIOMETRIC_AT_KEY),
     clearCachedProfile(),
   ]);
 }
@@ -54,6 +67,18 @@ interface AuthContextValue {
   canAny: (module: string) => boolean;
   /** Call when the API answers 401 so the shell falls back to the login screen. */
   invalidate: () => Promise<void>;
+  /** True when the device has biometric hardware and enrolled credentials. */
+  biometricAvailable: boolean;
+  /** True when the user has opted into biometric re-auth. */
+  biometricEnabled: boolean;
+  /** True when biometrics can be used to restore the session right now. */
+  canUseBiometrics: boolean;
+  /** Authenticate with the device biometric (Face ID / fingerprint). */
+  authenticateWithBiometrics: () => Promise<boolean>;
+  /** Opt the current session into biometric re-auth for 24 h. */
+  enableBiometrics: () => Promise<void>;
+  /** Opt out of biometric re-auth. */
+  disableBiometrics: () => Promise<void>;
 }
 
 const BOOTSTRAP_TIMEOUT_MS = 10000;
@@ -66,51 +91,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricAuthenticatedAt, setBiometricAuthenticatedAt] = useState<number | null>(null);
 
   const bootstrap = useCallback(async () => {
     setInitializing(true);
     setAuthError(null);
+    const [available, savedBiometric, savedAt] = await Promise.all([
+      isBiometricAvailable(),
+      storage.get(BIOMETRIC_KEY),
+      storage.get(BIOMETRIC_AT_KEY),
+    ]);
+    setBiometricAvailable(available);
+    setBiometricEnabled(savedBiometric === '1');
+    setBiometricAuthenticatedAt(savedAt ? Number(savedAt) : null);
+
+    type BootstrapResult =
+      | { kind: 'none' }
+      | { kind: 'online' | 'offline'; profile: UserProfile }
+      | { kind: 'timeout' };
+
     try {
-      const initPromise = (async () => {
+      // Resolve to a result instead of setting state inside the promise: a
+      // timed-out bootstrap must not update state after the shell has moved on.
+      const initPromise = (async (): Promise<BootstrapResult> => {
         const [access, refresh] = await Promise.all([
           storage.get(TOKEN_KEY),
           storage.get(REFRESH_KEY),
         ]);
         setAccessToken(access);
         setRefreshToken(refresh);
-        if (!access && !refresh) {
-          setUser(null);
-          return;
-        }
+        if (!access && !refresh) return { kind: 'none' };
         if (!(await api.ensureAccessToken())) {
-          // A refresh failed. If the API was merely unreachable and we have a
-          // cached profile, keep the session and enter offline; a token the
-          // server actually rejected still signs out.
           const cached = await readCachedProfile();
           if (cached && getLastRefreshFailure() === 'network') {
-            setUser(cached);
-            setOffline(true);
-            return;
+            return { kind: 'offline', profile: cached };
           }
           await clearSession();
-          setUser(null);
-          return;
+          return { kind: 'none' };
         }
         const me = await api.me();
         await cacheProfile(me);
-        setUser(me);
-        setOffline(false);
+        return { kind: 'online', profile: me };
       })();
 
-      await Promise.race([
+      const result = await Promise.race([
         initPromise,
-        new Promise<void>((_, reject) =>
-          setTimeout(() => reject(new Error('Bootstrap timeout')), BOOTSTRAP_TIMEOUT_MS)
+        new Promise<BootstrapResult>((resolve) =>
+          setTimeout(() => resolve({ kind: 'timeout' }), BOOTSTRAP_TIMEOUT_MS),
         ),
       ]);
-    } catch (e) {
-      // Any unreachable-API path prefers the cached session over a dead login.
-      if (e instanceof Error && e.message === 'Bootstrap timeout') {
+
+      if (result.kind === 'timeout') {
         const cached = await readCachedProfile();
         if (cached) {
           setUser(cached);
@@ -118,7 +151,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setAuthError('Unable to reach the server. Please check your connection.');
         }
-      } else if (e instanceof ApiError && e.status === 0) {
+        return;
+      }
+      if (result.kind === 'none') {
+        setUser(null);
+        setOffline(false);
+        setBiometricEnabled(false);
+        setBiometricAuthenticatedAt(null);
+        return;
+      }
+      setUser(result.profile);
+      setOffline(result.kind === 'offline');
+    } catch (e) {
+      // Any unreachable-API path prefers the cached session over a dead login.
+      if (e instanceof ApiError && e.status === 0) {
         const cached = await readCachedProfile();
         if (cached) {
           setUser(cached);
@@ -129,6 +175,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         await clearSession();
         setUser(null);
+        setOffline(false);
+        setBiometricEnabled(false);
+        setBiometricAuthenticatedAt(null);
       }
     } finally {
       setInitializing(false);
@@ -162,13 +211,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    // Revoke server-side first (rotating sessions means the token in hand is
-    // one-time); a failure still clears the local session.
     await api.logout(getRefreshToken());
     await clearSession();
+    await Promise.all([storage.remove(BIOMETRIC_KEY), storage.remove(BIOMETRIC_AT_KEY)]);
     setUser(null);
     setAuthError(null);
     setOffline(false);
+    setBiometricEnabled(false);
   }, []);
 
   const signOutAll = useCallback(async () => {
@@ -178,15 +227,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // token may already be dead; local clear below is the important part
     }
     await clearSession();
+    await Promise.all([storage.remove(BIOMETRIC_KEY), storage.remove(BIOMETRIC_AT_KEY)]);
     setUser(null);
     setAuthError(null);
     setOffline(false);
+    setBiometricEnabled(false);
   }, []);
 
   const invalidate = useCallback(async () => {
     await clearSession();
+    await Promise.all([storage.remove(BIOMETRIC_KEY), storage.remove(BIOMETRIC_AT_KEY)]);
     setUser(null);
     setOffline(false);
+    setBiometricEnabled(false);
+  }, []);
+
+  const authenticateWithBiometrics = useCallback(async (): Promise<boolean> => {
+    if (!biometricAvailable) return false;
+    const ok = await authenticateBiometrics();
+    if (ok) {
+      await storage.set(BIOMETRIC_AT_KEY, String(Date.now()));
+      await storage.set(BIOMETRIC_KEY, '1');
+      setBiometricEnabled(true);
+    }
+    return ok;
+  }, [biometricAvailable]);
+
+  const enableBiometrics = useCallback(async (): Promise<void> => {
+    const ok = await authenticateWithBiometrics();
+    if (!ok) throw new Error('Biometric authentication failed');
+  }, [authenticateWithBiometrics]);
+
+  const disableBiometrics = useCallback(async (): Promise<void> => {
+    await Promise.all([
+      storage.remove(BIOMETRIC_KEY),
+      storage.remove(BIOMETRIC_AT_KEY),
+    ]);
+    setBiometricEnabled(false);
   }, []);
 
   // Any 401 from the API drops straight to the login screen, so screens never
@@ -221,8 +298,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       can: (module, action) => canPerm(user, module, action),
       hasModule: (module) => hasModulePerm(user, module),
       canAny: (module) => anyAction(user, module),
+      biometricAvailable,
+      biometricEnabled,
+      canUseBiometrics:
+        biometricAvailable &&
+        biometricEnabled &&
+        withinBiometricWindow(biometricAuthenticatedAt),
+      authenticateWithBiometrics,
+      enableBiometrics,
+      disableBiometrics,
     }),
-    [user, initializing, signingIn, authError, offline, signIn, signOut, signOutAll, bootstrap, invalidate],
+    [
+      user,
+      initializing,
+      signingIn,
+      authError,
+      offline,
+      signIn,
+      signOut,
+      signOutAll,
+      bootstrap,
+      invalidate,
+      biometricAvailable,
+      biometricEnabled,
+      biometricAuthenticatedAt,
+      authenticateWithBiometrics,
+      enableBiometrics,
+      disableBiometrics,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

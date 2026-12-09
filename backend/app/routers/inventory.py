@@ -7,9 +7,17 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..mfg_helpers import audit, available, committed, in_transit, item_avg_price, on_hand, post_ledger
+from ..mfg_helpers import (
+    audit,
+    available,
+    committed,
+    in_transit,
+    item_avg_price,
+    on_hand,
+    post_ledger,
+)
 from ..models import InventoryLedger, InventoryStock, Item, User
-from ..security import requires, get_current_user
+from ..security import requires
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
 

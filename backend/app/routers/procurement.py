@@ -76,6 +76,8 @@ def create_po(body: PoCreateIn, db: Session = Depends(get_db),
     lines = [ln.model_dump() for ln in body.lines]
     if not lines:
         raise HTTPException(422, "lines cannot be empty")
+    if not any(float(ln.get("qty", 0)) > 0 for ln in lines):
+        raise HTTPException(422, "at least one line must have qty > 0")
     try:
         po = procurement_service.create_po(
             db, supplier_id=body.supplier_id, lines=lines, user_id=actor.id, note=body.note)
@@ -223,9 +225,14 @@ def create_po_from_pr(pr_id: int, body: PrCreatePoIn, db: Session = Depends(get_
     pr = _pr_404(db, pr_id)
     if pr.status != "approved":
         raise HTTPException(409, f"Cannot create PO from PR in {pr.status} status")
+    lines = [ln.model_dump() for ln in body.lines]
+    if not lines:
+        raise HTTPException(422, "lines cannot be empty")
+    if not any(float(ln.get("qty", 0)) > 0 for ln in lines):
+        raise HTTPException(422, "at least one line must have qty > 0")
     try:
         po = procurement_service.create_po(
-            db, supplier_id=body.supplier_id, lines=[ln.model_dump() for ln in body.lines],
+            db, supplier_id=body.supplier_id, lines=lines,
             user_id=actor.id, note=body.note)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

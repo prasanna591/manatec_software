@@ -34,9 +34,10 @@ export default function QuotesScreen() {
   const canView = can('Quotations', 'view');
   const canCreate = can('Quotations', 'create');
   const canApprove = can('Quotations', 'approve');
+  const canSeeCatalog = can('Catalog', 'view');
 
   const quotesQuery = useQuotes({ enabled: canView });
-  const productsQuery = useCatalogProducts('', '', { enabled: canView });
+  const productsQuery = useCatalogProducts('', '', { enabled: canSeeCatalog });
   const createQuote = useCreateQuote();
   const confirmQuote = useConfirmQuote();
 

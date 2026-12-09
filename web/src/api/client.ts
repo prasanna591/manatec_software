@@ -358,6 +358,41 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ lines }),
     }),
+
+  // ── HR self-service ─────────────────────────────────────────────────
+  expensesMe: () => request<import('./types').ExpenseClaim[]>('/expenses/me'),
+  expensesApprovals: () => request<import('./types').ExpenseClaim[]>('/expenses/approvals'),
+  expenseCreate: (body: { category: string; amount: number; expense_date: string; description: string }) =>
+    request<import('./types').ExpenseClaim>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
+  expenseApprove: (id: number, note = '') =>
+    request<import('./types').ExpenseClaim>(`/expenses/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
+  expenseReject: (id: number, note = '') =>
+    request<import('./types').ExpenseClaim>(`/expenses/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  expenseCancel: (id: number) => request<import('./types').ExpenseClaim>(`/expenses/${id}/cancel`, { method: 'POST' }),
+
+  overtimeMe: () => request<import('./types').OvertimeRequestRow[]>('/overtime/me'),
+  overtimeApprovals: () => request<import('./types').OvertimeRequestRow[]>('/overtime/approvals'),
+  overtimeCreate: (body: { work_date: string; minutes: number; reason: string }) =>
+    request<import('./types').OvertimeRequestRow>('/overtime', { method: 'POST', body: JSON.stringify(body) }),
+  overtimeApprove: (id: number, note = '') =>
+    request<import('./types').OvertimeRequestRow>(`/overtime/${id}/approve`, { method: 'POST', body: JSON.stringify({ note }) }),
+  overtimeReject: (id: number, note = '') =>
+    request<import('./types').OvertimeRequestRow>(`/overtime/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  overtimeCancel: (id: number) => request<import('./types').OvertimeRequestRow>(`/overtime/${id}/cancel`, { method: 'POST' }),
+
+  helpdeskMe: () => request<import('./types').HelpdeskTicket[]>('/helpdesk/me'),
+  helpdeskQueue: () => request<import('./types').HelpdeskTicket[]>('/helpdesk/queue'),
+  helpdeskCreate: (body: { category: string; subject: string; description: string; priority: string }) =>
+    request<import('./types').HelpdeskTicket>('/helpdesk', { method: 'POST', body: JSON.stringify(body) }),
+  helpdeskStart: (id: number) => request<import('./types').HelpdeskTicket>(`/helpdesk/${id}/start`, { method: 'POST' }),
+  helpdeskResolve: (id: number, resolution: string) =>
+    request<import('./types').HelpdeskTicket>(`/helpdesk/${id}/resolve`, { method: 'POST', body: JSON.stringify({ resolution }) }),
+  helpdeskClose: (id: number) => request<import('./types').HelpdeskTicket>(`/helpdesk/${id}/close`, { method: 'POST' }),
+
+  directory: (q = '') => {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    return request<import('./types').DirectoryEntry[]>(`/directory${qs}`);
+  },
   cancelPurchaseOrder: (id: number) => request<{ ok: boolean; status: string }>(`/procurement/purchase-orders/${id}/cancel`, { method: 'POST' }),
 
   productionOrders: () => request<{ items: ProductionOrder[] }>('/production/orders'),

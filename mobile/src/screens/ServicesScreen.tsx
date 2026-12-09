@@ -21,6 +21,12 @@ interface ServiceItem {
 const ROUTE_ICON: Record<ServiceRoute, IoniconName> = {
   Attendance: 'finger-print',
   Leave: 'calendar',
+  Shifts: 'time',
+  Holidays: 'sparkles',
+  Expenses: 'receipt',
+  Overtime: 'time',
+  Helpdesk: 'headset',
+  Directory: 'people',
   Visits: 'walk',
   Guests: 'people',
   Notices: 'megaphone',
@@ -51,7 +57,52 @@ export default function ServicesScreen() {
       subtitle: 'Balances, apply & approvals',
       icon: 'calendar',
     },
+    {
+      route: 'Shifts',
+      title: 'My shift',
+      subtitle: 'Shift roster, timings & holidays',
+      icon: 'time',
+    },
+    {
+      route: 'Holidays',
+      title: 'Holiday calendar',
+      subtitle: 'Plant holidays this year',
+      icon: 'sparkles',
+    },
   ];
+
+  if (can('Expenses', 'view')) {
+    everyone.push({
+      route: 'Expenses',
+      title: 'Expense claims',
+      subtitle: 'Reimbursements & approval status',
+      icon: 'receipt',
+    });
+  }
+  if (can('Overtime', 'view')) {
+    everyone.push({
+      route: 'Overtime',
+      title: 'Overtime',
+      subtitle: 'Request extra hours & track approval',
+      icon: 'time',
+    });
+  }
+  if (can('Helpdesk', 'view')) {
+    everyone.push({
+      route: 'Helpdesk',
+      title: 'Helpdesk',
+      subtitle: 'IT, HR & facilities support tickets',
+      icon: 'headset',
+    });
+  }
+  if (can('Directory', 'view')) {
+    everyone.push({
+      route: 'Directory',
+      title: 'Directory',
+      subtitle: 'Find a colleague & their contact',
+      icon: 'people',
+    });
+  }
 
   // Common company-wide service: any employee may raise one, so it is not gated
   // behind a department the way the rest of this list is.

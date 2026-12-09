@@ -97,13 +97,108 @@ export interface Notification {
 
 // ── HR common app (attendance / leave / guests / notices) ────────────────
 
+export type AttendanceStatus =
+  | 'absent'
+  | 'present'
+  | 'checked_out'
+  | 'late'
+  | 'early_out';
+
 export interface AttendanceRow {
   id: number | null;
   work_date: string;
+  shift_id: number | null;
+  shift_code: string | null;
+  shift_name: string | null;
+  scheduled_in: string | null;
+  scheduled_out: string | null;
   check_in: string | null;
   check_out: string | null;
+  late_minutes: number;
+  early_out_minutes: number;
+  overtime_minutes: number;
+  note: string;
+  source: string;
+  bio_device_id: string | null;
   minutes: number | null;
-  status: 'absent' | 'present' | 'checked_out';
+  status: AttendanceStatus;
+}
+
+export interface AttendanceSummary {
+  month: string;
+  from_date: string;
+  to_date: string;
+  working_days: number;
+  present_days: number;
+  late_days: number;
+  early_out_days: number;
+  overtime_minutes: number;
+  total_minutes: number;
+  holidays: { date: string; name: string }[];
+}
+
+export type RegularizationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AttendanceRegularization {
+  id: number;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_id: number | null;
+  work_date: string;
+  requested_in: string | null;
+  requested_out: string | null;
+  reason: string;
+  status: RegularizationStatus;
+  status_label: string;
+  decided_note: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface RegularizationsResponse {
+  can_approve: boolean;
+  mine: AttendanceRegularization[];
+  approvals: AttendanceRegularization[];
+}
+
+export interface Holiday {
+  id: number;
+  name: string;
+  date: string;
+  kind: 'public' | 'festival' | 'optional' | string;
+  note: string;
+}
+
+export interface MyScheduleShift {
+  id: number;
+  code: string;
+  name: string;
+  start_time: string;
+  end_time: string;
+  is_night_shift: boolean;
+}
+
+export interface MyScheduleDay {
+  date: string;
+  weekday: string;
+  is_holiday: boolean;
+  holiday_name: string | null;
+  is_off: boolean;
+  shift: MyScheduleShift | null;
+  scheduled_in: string | null;
+  scheduled_out: string | null;
+  attendance: {
+    status: string;
+    check_in: string | null;
+    check_out: string | null;
+  } | null;
+}
+
+export interface MySchedule {
+  from_date: string;
+  to_date: string;
+  days: MyScheduleDay[];
 }
 
 export interface RosterRow {
@@ -142,6 +237,90 @@ export interface LeaveRequest {
   status_label: string;
   decided_note: string | null;
   created_at: string;
+}
+
+// ── HR self-service: expenses, overtime, helpdesk, directory ───────────────
+
+export const EXPENSE_CATEGORIES = ['travel', 'food', 'medical', 'office', 'fuel', 'other'] as const;
+
+export type ExpenseStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface ExpenseClaim {
+  id: number;
+  claim_no: string;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_id: number | null;
+  category: string;
+  amount: number;
+  currency: string;
+  expense_date: string;
+  description: string;
+  receipt_note: string;
+  status: ExpenseStatus;
+  status_label: string;
+  decided_note: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export type OvertimeStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface OvertimeRequest {
+  id: number;
+  req_no: string;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_id: number | null;
+  work_date: string;
+  minutes: number;
+  reason: string;
+  status: OvertimeStatus;
+  status_label: string;
+  decided_note: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export type HelpdeskStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export type HelpdeskPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export const HELPDESK_CATEGORIES = ['it', 'hr', 'facilities', 'admin', 'other'] as const;
+export const HELPDESK_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+
+export interface HelpdeskTicket {
+  id: number;
+  ticket_no: string;
+  employee_id: number;
+  employee_code: string | null;
+  employee_name: string | null;
+  department_name: string | null;
+  category: string;
+  subject: string;
+  description: string;
+  priority: HelpdeskPriority;
+  status: HelpdeskStatus;
+  status_label: string;
+  assigned_to: number | null;
+  assigned_name: string | null;
+  resolution: string;
+  created_at: string;
+  updated_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface DirectoryEntry {
+  employee_id: number;
+  code: string;
+  name: string;
+  department_id: number | null;
+  department_name: string | null;
+  email: string | null;
+  phone: string | null;
+  username: string | null;
+  role: string | null;
 }
 
 export type GuestStatus = 'pending' | 'admitted' | 'checked_out' | 'cancelled';

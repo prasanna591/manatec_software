@@ -61,6 +61,7 @@ export default function ProductionScreen() {
   const canView = can('Production', 'view');
   const canCreate = can('Production', 'create');
   const canEdit = can('Production', 'edit');
+  const canSeeCatalog = can('Catalog', 'view');
 
   // Fetching is gated on the same permission the backend enforces, otherwise a
   // read-only role would hit 403s before the AccessDenied screen ever renders.
@@ -71,7 +72,7 @@ export default function ProductionScreen() {
     error: fetchError,
     refetch: refresh,
   } = useProductionOrders({ enabled: canView });
-  const { data: productsData } = useCatalogProducts('', '', { enabled: canView && canCreate });
+  const { data: productsData } = useCatalogProducts('', '', { enabled: canSeeCatalog && canCreate });
 
   useRefreshOnFocus(refresh);
 

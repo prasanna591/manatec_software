@@ -22,10 +22,6 @@ def active_header(
     return q.order_by(BomHeader.rev_no.desc()).first()
 
 
-def header_for(db: Session, header_id: int) -> BomHeader | None:
-    return db.get(BomHeader, header_id)
-
-
 def lines_for(db: Session, header_id: int) -> list[BomLine]:
     return db.query(BomLine).filter(BomLine.header_id == header_id).order_by(BomLine.seq).all()
 
@@ -136,12 +132,6 @@ def set_line(db: Session, header_id: int, child_item_id: int, qty: float, scrap_
     line.scrap_pct = scrap_pct
     db.flush()
     return line
-
-
-def remove_line(db: Session, line_id: int) -> None:
-    line = db.get(BomLine, line_id)
-    if line:
-        db.delete(line)
 
 
 def create_revision(db: Session, product_id: int, user_id: int | None, name: str = "") -> BomHeader:

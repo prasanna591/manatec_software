@@ -7,18 +7,16 @@ from __future__ import annotations
 
 import io
 import json
-import math
 import re
 from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 
-#: Candidate locations for the catalogue (backend/data has a copy).
+#: Candidate locations for the catalogue (backend/seed_data is canonical).
 _CATALOG_CANDIDATES = [
-    Path(__file__).resolve().parent.parent / "data" / "catalog_manatec.json",
+    Path(__file__).resolve().parent.parent / "seed_data" / "catalog_manatec.json",
     Path(__file__).resolve().parent.parent / "catalog_manatec.json",
-    Path(__file__).resolve().parent.parent.parent / "manatec" / "data" / "catalog_manatec.json",
 ]
 
 ITEM_KEYWORDS = {
@@ -253,89 +251,6 @@ def enrich(product_name: str) -> dict:
         "catalog_category": card.get("category", ""),
         "catalog_price": card.get("price_raw", ""),
     }
-
-
-# ── combined report ─────────────────────────────────────────────────────────
-def _collect_products(bom_map: dict[str, dict[str, int]], analysis: dict, inventory: dict) -> list[dict]:
-    products = []
-    for pname, bom in bom_map.items():
-        r = analysis[pname]
-        rows = []
-        for item, need_per_unit in sorted(bom.items()):
-            have = inventory.get(item, 0)
-            buildable = r["max_units"]
-            rows.append({
-                "item": item,
-                "in_bom": True,
-                "need": need_per_unit,
-                "have": have,
-                "capacity": (have // need_per_unit) if need_per_unit > 0 else 0,
-                "max_units": buildable,
-                "stock_after": max(have - buildable * need_per_unit, 0),
-                "shortage": max(need_per_unit - have, 0) if have < need_per_unit else 0,
-                "status": "OK" if have >= need_per_unit else "SHORT",
-            })
-        for item, have in sorted(inventory.items()):
-            if item not in bom:
-                rows.append({
-                    "item": item, "in_bom": False, "need": 0, "have": have,
-                    "capacity": None, "max_units": 0, "stock_after": have,
-                    "shortage": 0, "status": "EXTRA",
-                })
-        products.append({
-            "name": pname,
-            "max_units": r["max_units"],
-            "status": "OK" if r["max_units"] > 0 else "BLOCKED",
-            "bom_item_count": r["bom_item_count"],
-            "missing_count": len(r["missing_items"]),
-            "shortage_count": len(r["shortage_details"]),
-            "leftover_count": len(r["leftover_after_production"]),
-            "leftover_total": sum(r["leftover_after_production"].values()),
-            "unused_count": len(r["extra_unmatched"]),
-            "unused_total": sum(r["extra_unmatched"].values()),
-            "rows": rows,
-            **enrich(pname),
-        })
-    return products
-
-
-def analyze_files(inventory_file, inventory_name: str, master_file, master_name: str,
-                  overrides: dict | None = None) -> dict:
-    """Run the full analysis over two uploaded file objects.
-
-    Returns the same JSON shape as the Flask /api/analyze endpoint.
-    """
-    overrides = overrides or {}
-
-    inv = read_inventory(
-        _as_bytesio(inventory_file), filename=inventory_name,
-        item_col=overrides.get("item_col") or None, qty_col=overrides.get("qty_col") or None,
-    )
-    bom_map = read_master(
-        _as_bytesio(master_file), filename=master_name,
-        item_col=overrides.get("master_item") or None, qty_col=overrides.get("master_qty") or None,
-        product_col=overrides.get("master_product") or None,
-    )
-    analysis = {pname: analyze_product(bom, inv) for pname, bom in bom_map.items()}
-    products = _collect_products(bom_map, analysis, inv)
-
-    buildable = sum(1 for p in products if p["status"] == "OK")
-    return {
-        "inventory_count": len(inv),
-        "master_item_count": sum(len(b) for b in bom_map.values()),
-        "product_count": len(products),
-        "buildable": buildable,
-        "blocked": len(products) - buildable,
-        "products": products,
-    }
-
-
-def _as_bytesio(file) -> io.BytesIO:
-    if isinstance(file, io.BytesIO):
-        return file
-    if hasattr(file, "read"):
-        return io.BytesIO(file.read())
-    return io.BytesIO(file)
 
 
 # ── export helpers ──────────────────────────────────────────────────────────

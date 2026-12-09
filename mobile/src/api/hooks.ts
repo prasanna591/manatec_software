@@ -55,7 +55,31 @@ export const queryKeys = {
   attendance: {
     today: ['attendance', 'today'],
     me: ['attendance', 'me'],
+    summary: (month?: string) => ['attendance', 'summary', month],
     roster: (date?: string) => ['attendance', 'roster', date],
+    regularizations: ['attendance', 'regularizations'],
+  },
+  shifts: {
+    me: (days: number) => ['shifts', 'me', days],
+  },
+  holidays: {
+    list: (year?: number) => ['holidays', 'list', year],
+  },
+  expenses: {
+    me: ['expenses', 'me'],
+    approvals: ['expenses', 'approvals'],
+  },
+  overtime: {
+    me: ['overtime', 'me'],
+    approvals: ['overtime', 'approvals'],
+  },
+  helpdesk: {
+    me: ['helpdesk', 'me'],
+    queue: ['helpdesk', 'queue'],
+  },
+  directory: {
+    list: (q?: string, departmentId?: number | null) =>
+      ['directory', 'list', q, departmentId],
   },
   leave: {
     balances: ['leave', 'balances'],
@@ -220,6 +244,17 @@ export function useAttendanceMe(options?: QueryOptions<Result<typeof api.attenda
   return useQuery({ queryKey: queryKeys.attendance.me, queryFn: api.attendanceMe, ...options });
 }
 
+export function useAttendanceSummary(
+  month?: string,
+  options?: QueryOptions<Result<typeof api.attendanceSummary>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.attendance.summary(month),
+    queryFn: () => api.attendanceSummary(month),
+    ...options,
+  });
+}
+
 export function useAttendanceRoster(
   date?: string,
   options?: QueryOptions<Result<typeof api.attendanceRoster>>,
@@ -240,6 +275,8 @@ export function useAttendanceCheckIn(
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.attendance.today });
       queryClient.invalidateQueries({ queryKey: queryKeys.attendance.me });
+      queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      queryClient.invalidateQueries({ queryKey: ['shifts', 'me'] });
     },
     ...options,
   });
@@ -254,13 +291,324 @@ export function useAttendanceCheckOut(
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.attendance.today });
       queryClient.invalidateQueries({ queryKey: queryKeys.attendance.me });
+      queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      queryClient.invalidateQueries({ queryKey: ['shifts', 'me'] });
     },
     ...options,
   });
 }
 
-// ── Leave ───────────────────────────────────────────────────────────────────
+// ── Regularization, holidays, my schedule ───────────────────────────────────
 
+export function useRegularizations(
+  options?: QueryOptions<Result<typeof api.attendanceRegularizations>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.attendance.regularizations,
+    queryFn: api.attendanceRegularizations,
+    ...options,
+  });
+}
+
+export function useRegularize(
+  options?: UseMutationOptions<
+    Result<typeof api.attendanceRegularize>,
+    Error,
+    Vars<typeof api.attendanceRegularize>[0]
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.attendanceRegularize,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.attendance.regularizations });
+      queryClient.invalidateQueries({ queryKey: queryKeys.attendance.me });
+    },
+    ...options,
+  });
+}
+
+export function useRegularizationDecide(
+  approve: boolean,
+  options?: UseMutationOptions<
+    Result<typeof api.attendanceRegularizationApprove>,
+    Error,
+    { id: number; note?: string }
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note?: string }) =>
+      approve
+        ? api.attendanceRegularizationApprove(id, note)
+        : api.attendanceRegularizationReject(id, note),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.attendance.regularizations });
+      queryClient.invalidateQueries({ queryKey: queryKeys.attendance.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.attendance.today });
+      queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      queryClient.invalidateQueries({ queryKey: ['shifts', 'me'] });
+    },
+    ...options,
+  });
+}
+
+export function useHolidays(
+  year?: number,
+  options?: QueryOptions<Result<typeof api.holidays>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.holidays.list(year),
+    queryFn: () => api.holidays(year),
+    ...options,
+  });
+}
+
+export function useHolidayCreate(
+  options?: UseMutationOptions<
+    Result<typeof api.holidayCreate>,
+    Error,
+    Vars<typeof api.holidayCreate>[0]
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.holidayCreate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['holidays'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      queryClient.invalidateQueries({ queryKey: ['shifts', 'me'] });
+    },
+    ...options,
+  });
+}
+
+export function useHolidayDelete(
+  options?: UseMutationOptions<Result<typeof api.holidayDelete>, Error, number>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.holidayDelete,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['holidays'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      queryClient.invalidateQueries({ queryKey: ['shifts', 'me'] });
+    },
+    ...options,
+  });
+}
+
+export function useMySchedule(
+  days = 14,
+  options?: QueryOptions<Result<typeof api.mySchedule>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.shifts.me(days),
+    queryFn: () => api.mySchedule(days),
+    ...options,
+  });
+}
+
+// ── HR self-service: expenses, overtime, helpdesk, directory ────────────────
+
+export function useExpensesMe(options?: QueryOptions<Result<typeof api.expensesMe>>) {
+  return useQuery({ queryKey: queryKeys.expenses.me, queryFn: api.expensesMe, ...options });
+}
+
+export function useExpenseApprovals(options?: QueryOptions<Result<typeof api.expensesApprovals>>) {
+  return useQuery({
+    queryKey: queryKeys.expenses.approvals,
+    queryFn: api.expensesApprovals,
+    ...options,
+  });
+}
+
+export function useExpenseCreate(
+  options?: UseMutationOptions<
+    Result<typeof api.expenseCreate>,
+    Error,
+    Vars<typeof api.expenseCreate>[0]
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.expenseCreate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.expenses.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.expenses.approvals });
+    },
+    ...options,
+  });
+}
+
+export function useExpenseDecide(
+  approve: boolean,
+  options?: UseMutationOptions<
+    Result<typeof api.expenseApprove>,
+    Error,
+    { id: number; note?: string }
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note?: string }) =>
+      approve ? api.expenseApprove(id, note) : api.expenseReject(id, note),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.expenses.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.expenses.approvals });
+    },
+    ...options,
+  });
+}
+
+export function useExpenseCancel(
+  options?: UseMutationOptions<Result<typeof api.expenseCancel>, Error, number>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.expenseCancel,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.expenses.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.expenses.approvals });
+    },
+    ...options,
+  });
+}
+
+export function useOvertimeMe(options?: QueryOptions<Result<typeof api.overtimeMe>>) {
+  return useQuery({ queryKey: queryKeys.overtime.me, queryFn: api.overtimeMe, ...options });
+}
+
+export function useOvertimeApprovals(
+  options?: QueryOptions<Result<typeof api.overtimeApprovals>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.overtime.approvals,
+    queryFn: api.overtimeApprovals,
+    ...options,
+  });
+}
+
+export function useOvertimeCreate(
+  options?: UseMutationOptions<
+    Result<typeof api.overtimeCreate>,
+    Error,
+    Vars<typeof api.overtimeCreate>[0]
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.overtimeCreate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.overtime.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.overtime.approvals });
+    },
+    ...options,
+  });
+}
+
+export function useOvertimeDecide(
+  approve: boolean,
+  options?: UseMutationOptions<
+    Result<typeof api.overtimeApprove>,
+    Error,
+    { id: number; note?: string }
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note?: string }) =>
+      approve ? api.overtimeApprove(id, note) : api.overtimeReject(id, note),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.overtime.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.overtime.approvals });
+      queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.attendance.me });
+    },
+    ...options,
+  });
+}
+
+export function useOvertimeCancel(
+  options?: UseMutationOptions<Result<typeof api.overtimeCancel>, Error, number>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.overtimeCancel,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.overtime.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.overtime.approvals });
+    },
+    ...options,
+  });
+}
+
+export function useHelpdeskMe(options?: QueryOptions<Result<typeof api.helpdeskMe>>) {
+  return useQuery({ queryKey: queryKeys.helpdesk.me, queryFn: api.helpdeskMe, ...options });
+}
+
+export function useHelpdeskQueue(options?: QueryOptions<Result<typeof api.helpdeskQueue>>) {
+  return useQuery({
+    queryKey: queryKeys.helpdesk.queue,
+    queryFn: api.helpdeskQueue,
+    ...options,
+  });
+}
+
+export function useHelpdeskCreate(
+  options?: UseMutationOptions<
+    Result<typeof api.helpdeskCreate>,
+    Error,
+    Vars<typeof api.helpdeskCreate>[0]
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.helpdeskCreate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.queue });
+    },
+    ...options,
+  });
+}
+
+export function useHelpdeskAction(
+  action: 'start' | 'resolve' | 'close',
+  options?: UseMutationOptions<
+    Result<typeof api.helpdeskStart>,
+    Error,
+    { id: number; resolution?: string }
+  >,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, resolution }: { id: number; resolution?: string }) => {
+      if (action === 'start') return api.helpdeskStart(id);
+      if (action === 'resolve') return api.helpdeskResolve(id, resolution ?? '');
+      return api.helpdeskClose(id);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.me });
+      queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.queue });
+    },
+    ...options,
+  });
+}
+
+export function useDirectory(
+  q = '',
+  departmentId: number | null = null,
+  options?: QueryOptions<Result<typeof api.directory>>,
+) {
+  return useQuery({
+    queryKey: queryKeys.directory.list(q, departmentId),
+    queryFn: () => api.directory(q, departmentId),
+    ...options,
+  });
+}
+
+// ── Leave ───────────────────────────────────────────────────────────────────
 export function useLeaveBalances(options?: QueryOptions<Result<typeof api.leaveBalances>>) {
   return useQuery({ queryKey: queryKeys.leave.balances, queryFn: api.leaveBalances, ...options });
 }
@@ -281,6 +629,21 @@ export function useLeaveApply(
     mutationFn: api.leaveApply,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.leave.my });
+      queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
+    },
+    ...options,
+  });
+}
+
+export function useLeaveCancel(
+  options?: UseMutationOptions<Result<typeof api.leaveCancel>, Error, number>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.leaveCancel,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.leave.my });
+      queryClient.invalidateQueries({ queryKey: queryKeys.leave.approvals });
       queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
     },
     ...options,
@@ -360,9 +723,10 @@ export function useMoveVisit(
     mutationFn: ({ id, to, note }: { id: number; to: VisitStatus; note?: string }) =>
       api.moveVisit(id, to, note),
     onSuccess: (visit) => {
-      queryClient.setQueryData<Result<typeof api.visits>>(queryKeys.visits.list({}), (prev) =>
+      queryClient.setQueriesData<Result<typeof api.visits>>({ queryKey: ['visits', 'list'] }, (prev) =>
         prev?.map((v) => (v.id === visit.id ? visit : v)),
       );
+      queryClient.invalidateQueries({ queryKey: ['visits', 'list'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.visits.summary });
     },
     ...options,
@@ -390,9 +754,10 @@ export function useCloseVisit(
     mutationFn: ({ id, body }: { id: number; body: Vars<typeof api.closeVisit>[1] }) =>
       api.closeVisit(id, body),
     onSuccess: (visit) => {
-      queryClient.setQueryData<Result<typeof api.visits>>(queryKeys.visits.list({}), (prev) =>
+      queryClient.setQueriesData<Result<typeof api.visits>>({ queryKey: ['visits', 'list'] }, (prev) =>
         prev?.map((v) => (v.id === visit.id ? visit : v)),
       );
+      queryClient.invalidateQueries({ queryKey: ['visits', 'list'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.visits.summary });
     },
     ...options,
@@ -407,9 +772,10 @@ export function usePingVisitLocation(
     mutationFn: ({ id, body }: { id: number; body: Vars<typeof api.pingVisitLocation>[1] }) =>
       api.pingVisitLocation(id, body),
     onSuccess: (visit) => {
-      queryClient.setQueryData<Result<typeof api.visits>>(queryKeys.visits.list({}), (prev) =>
+      queryClient.setQueriesData<Result<typeof api.visits>>({ queryKey: ['visits', 'list'] }, (prev) =>
         prev?.map((v) => (v.id === visit.id ? visit : v)),
       );
+      queryClient.invalidateQueries({ queryKey: ['visits', 'list'] });
     },
     ...options,
   });
@@ -432,7 +798,7 @@ export function useGuestRegister(
   return useMutation({
     mutationFn: api.guestRegister,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.guests.list() });
+      queryClient.invalidateQueries({ queryKey: ['guests', 'list'] });
     },
     ...options,
   });
@@ -445,7 +811,7 @@ export function useGuestAdmit(
   return useMutation({
     mutationFn: api.guestAdmit,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.guests.list() });
+      queryClient.invalidateQueries({ queryKey: ['guests', 'list'] });
     },
     ...options,
   });
@@ -458,7 +824,7 @@ export function useGuestCheckout(
   return useMutation({
     mutationFn: api.guestCheckout,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.guests.list() });
+      queryClient.invalidateQueries({ queryKey: ['guests', 'list'] });
     },
     ...options,
   });
@@ -533,7 +899,7 @@ export function useInventoryMovement(
     mutationFn: api.inventoryMovement,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.inventory.stock });
-      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.ledger() });
+      queryClient.invalidateQueries({ queryKey: ['inventory', 'ledger'] });
     },
     ...options,
   });
@@ -665,7 +1031,7 @@ export function useSubmitPurchaseRequisition(
   return useMutation({
     mutationFn: ({ id, note }: { id: number; note?: string }) => api.submitPurchaseRequisition(id, note),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.procurement.purchaseRequisitions() });
+      queryClient.invalidateQueries({ queryKey: ['procurement', 'purchaseRequisitions'] });
     },
     ...options,
   });
@@ -678,7 +1044,7 @@ export function useApprovePurchaseRequisition(
   return useMutation({
     mutationFn: ({ id, note }: { id: number; note?: string }) => api.approvePurchaseRequisition(id, note),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.procurement.purchaseRequisitions() });
+      queryClient.invalidateQueries({ queryKey: ['procurement', 'purchaseRequisitions'] });
     },
     ...options,
   });
@@ -692,7 +1058,7 @@ export function useCreatePoFromPr(
     mutationFn: ({ id, body }: { id: number; body: Vars<typeof api.createPoFromPr>[1] }) =>
       api.createPoFromPr(id, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.procurement.purchaseRequisitions() });
+      queryClient.invalidateQueries({ queryKey: ['procurement', 'purchaseRequisitions'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.procurement.purchaseOrders });
     },
     ...options,
@@ -838,7 +1204,7 @@ export function useCreateInspection(
   return useMutation({
     mutationFn: api.createInspection,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.quality.inspections() });
+      queryClient.invalidateQueries({ queryKey: ['quality', 'inspections'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.quality.summary });
     },
     ...options,
@@ -853,8 +1219,8 @@ export function useSubmitInspection(
     mutationFn: ({ id, body }: { id: number; body: Vars<typeof api.submitInspection>[1] }) =>
       api.submitInspection(id, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.quality.inspections() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.quality.ncrs() });
+      queryClient.invalidateQueries({ queryKey: ['quality', 'inspections'] });
+      queryClient.invalidateQueries({ queryKey: ['quality', 'ncrs'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.quality.summary });
     },
     ...options,
@@ -889,7 +1255,7 @@ export function useAdvanceNcr(
     mutationFn: ({ id, body }: { id: number; body: Vars<typeof api.advanceNcr>[1] }) =>
       api.advanceNcr(id, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.quality.ncrs() });
+      queryClient.invalidateQueries({ queryKey: ['quality', 'ncrs'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.quality.summary });
     },
     ...options,
@@ -940,7 +1306,7 @@ export function useSetMachineStatus(
     mutationFn: ({ id, status, note }: { id: number; status: MachineStatus; note?: string }) =>
       api.setMachineStatus(id, status, note),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.machines.list() });
+      queryClient.invalidateQueries({ queryKey: ['machines', 'list'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.machines.summary });
     },
     ...options,
@@ -955,7 +1321,7 @@ export function useAssignMachineJob(
     mutationFn: ({ id, body }: { id: number; body: Vars<typeof api.assignMachineJob>[1] }) =>
       api.assignMachineJob(id, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.machines.list() });
+      queryClient.invalidateQueries({ queryKey: ['machines', 'list'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.machines.summary });
     },
     ...options,
@@ -974,8 +1340,8 @@ export function useReportDowntime(
     mutationFn: ({ id, reason, note }: { id: number; reason: string; note?: string }) =>
       api.reportDowntime(id, reason, note),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.machines.list() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.machines.downtime() });
+      queryClient.invalidateQueries({ queryKey: ['machines', 'list'] });
+      queryClient.invalidateQueries({ queryKey: ['machines', 'downtime'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.machines.summary });
     },
     ...options,
@@ -990,8 +1356,8 @@ export function useResolveDowntime(
     mutationFn: ({ stopId, body }: { stopId: number; body: Vars<typeof api.resolveDowntime>[1] }) =>
       api.resolveDowntime(stopId, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.machines.list() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.machines.downtime() });
+      queryClient.invalidateQueries({ queryKey: ['machines', 'list'] });
+      queryClient.invalidateQueries({ queryKey: ['machines', 'downtime'] });
       queryClient.invalidateQueries({ queryKey: queryKeys.machines.summary });
     },
     ...options,

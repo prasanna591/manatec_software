@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import SessionLocal, engine
-from .models import Department, Employee, Permission, Role, User
+from .models import Department, Employee, Permission, Role, Shift, User
 from .security import hash_password
 from .services import notify
 
@@ -69,6 +69,13 @@ _MATRIX: dict[str, list[str]] = {
     "Suppliers":    ["R",  "R",  "-",  "R",  "-",  "-",  "RCE","-",  "-",  "-",  "-",  "-",  "-"],
     "Employees":    ["R",  "R",  "R",  "R",  "-",  "-",  "-",  "-",  "-",  "-",  "-",  "RCEA","R"],
     "Attendance":   ["RX", "RX", "RCE","-",  "RCE","RCE","RCE","RCE","RCE","RCE","RCE","RCEA","R"],
+    # Holiday calendar: read for everyone (shown on shifts/leave); HR maintains it.
+    "Holidays":     ["R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "RCEA","R"],
+    # HR self-service: every employee may raise; dept head / HR / management decide.
+    "Expenses":     ["RCA","RCA","RC", "RC", "RC", "RC", "RC", "RC", "RC", "RC", "RC", "RCEA","RC"],
+    "Overtime":     ["RCA","RCA","RC", "RC", "RC", "RC", "RC", "RC", "RC", "RC", "RC", "RCEA","RC"],
+    "Helpdesk":     ["RCA","RCA","RC", "RC", "RC", "RC", "RC", "RC", "RC", "RC", "RC", "RCEA","RC"],
+    "Directory":    ["R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",  "R",   "R"],
     "Approvals":    ["RA"] * 13,
     # Posting a company announcement is a `create` grant (MGMT + HR), kept out
     # of the shared Notifications:view the floor has. Do not role-gate this.
@@ -177,11 +184,16 @@ def seed_mfg(db: Session) -> None:
     from . import bom_service
     from .mfg_helpers import post_ledger
     from .models import (
-        BomLine, BomHeader, Family, InventoryLedger, Item, Product, Supplier,
-        SupplierItem, Warehouse,
+        Family,
+        InventoryLedger,
+        Item,
+        Product,
+        Supplier,
+        SupplierItem,
+        Warehouse,
     )
 
-    data_dir = Path(__file__).resolve().parent.parent / "data"
+    data_dir = Path(__file__).resolve().parent.parent / "seed_data"
     catalog_json = data_dir / "catalog_manatec.json"
 
     def _slugify(s: str) -> str:
@@ -414,7 +426,7 @@ def _attach_demo_subassembly(db: Session, admin: User | None) -> None:
     from sqlalchemy import select
 
     from . import bom_service
-    from .models import BomLine, BomHeader, Item, Product
+    from .models import BomHeader, BomLine, Item, Product
 
     product = db.scalar(select(Product).where(Product.name == "WBVL65 DSP Computerized Wheel Balancer"))
     if not product:
@@ -564,8 +576,14 @@ def seed_hr(db: Session) -> None:
 
     from .config import get_settings
     from .models import (
-        Attendance, CompanyNotice, Department, Employee, GuestVisit,
-        LeaveBalance, LeaveRequest, User,
+        Attendance,
+        CompanyNotice,
+        Department,
+        Employee,
+        GuestVisit,
+        LeaveBalance,
+        LeaveRequest,
+        User,
     )
     from .services import notify
 
@@ -651,7 +669,7 @@ def seed_hr(db: Session) -> None:
                                                               .where(Department.code == "PROD"))))
             if head:
                 notify(db, recipient_id=head.id, title="Leave request pending",
-                       body=f"Arun Operator applied for 2 days casual leave", entity_type="leave")
+                       body="Arun Operator applied for 2 days casual leave", entity_type="leave")
 
     # ── demo: guest visits ──────────────────────────────────────────────
     if not db.scalar(select(GuestVisit.id)):
@@ -686,6 +704,84 @@ def seed_hr(db: Session) -> None:
                    body="Plant maintenance shutdown on " + today_s, entity_type="notice")
 
 
+def seed_shifts(db: Session) -> None:
+    """Seed default plant shifts: general day, morning, evening and night."""
+
+    defaults = [
+        Shift(
+            code="GEN", name="General Shift",
+            start_time="09:00", end_time="18:00", is_night_shift=False,
+            grace_late_minutes=15, grace_early_out_minutes=15,
+            overtime_threshold_minutes=0,
+            applies_mon=True, applies_tue=True, applies_wed=True,
+            applies_thu=True, applies_fri=True, applies_sat=False, applies_sun=False,
+            active=True,
+        ),
+        Shift(
+            code="MORNING", name="Morning Shift",
+            start_time="06:00", end_time="14:00", is_night_shift=False,
+            grace_late_minutes=10, grace_early_out_minutes=10,
+            overtime_threshold_minutes=0,
+            applies_mon=True, applies_tue=True, applies_wed=True,
+            applies_thu=True, applies_fri=True, applies_sat=True, applies_sun=False,
+            active=True,
+        ),
+        Shift(
+            code="EVENING", name="Evening Shift",
+            start_time="14:00", end_time="22:00", is_night_shift=False,
+            grace_late_minutes=10, grace_early_out_minutes=10,
+            overtime_threshold_minutes=0,
+            applies_mon=True, applies_tue=True, applies_wed=True,
+            applies_thu=True, applies_fri=True, applies_sat=True, applies_sun=False,
+            active=True,
+        ),
+        Shift(
+            code="NIGHT", name="Night Shift",
+            start_time="22:00", end_time="06:00", is_night_shift=True,
+            grace_late_minutes=15, grace_early_out_minutes=15,
+            overtime_threshold_minutes=30,
+            applies_mon=True, applies_tue=True, applies_wed=True,
+            applies_thu=True, applies_fri=True, applies_sat=True, applies_sun=True,
+            active=True,
+        ),
+    ]
+    for s in defaults:
+        exists = db.scalar(select(Shift.id).where(Shift.code == s.code))
+        if not exists:
+            db.add(s)
+    db.commit()
+
+
+def seed_holidays(db: Session) -> None:
+    """Seed the plant holiday calendar for this year and next (idempotent).
+
+    Lunar festival dates are fixed placeholders for the demo; HR can correct
+    them via the Holidays screen / API.
+    """
+    from datetime import date
+
+    from .models import Holiday
+
+    if db.scalar(select(Holiday.id).limit(1)):
+        return
+    fixed = [
+        (1, 1, "New Year"),
+        (1, 14, "Pongal"),
+        (1, 26, "Republic Day"),
+        (4, 14, "Tamil New Year"),
+        (5, 1, "May Day"),
+        (8, 15, "Independence Day"),
+        (10, 2, "Gandhi Jayanti"),
+        (11, 8, "Deepavali"),
+        (12, 25, "Christmas"),
+    ]
+    year = date.today().year
+    for y in (year, year + 1):
+        for month, day, name in fixed:
+            db.add(Holiday(name=name, date=date(y, month, day), kind="public"))
+    db.commit()
+
+
 def seed_workshop(db: Session) -> None:
     """Demo rows for the visit register, quality loop and machine shop.
 
@@ -697,7 +793,14 @@ def seed_workshop(db: Session) -> None:
 
     from .config import get_settings
     from .models import (
-        Department, Employee, Inspection, Machine, MachineDowntime, Ncr, User, Visit,
+        Department,
+        Employee,
+        Inspection,
+        Machine,
+        MachineDowntime,
+        Ncr,
+        User,
+        Visit,
     )
 
     if not get_settings().seed_demo:
@@ -719,10 +822,7 @@ def seed_workshop(db: Session) -> None:
     purchase = user("purchase")
     commercial = user("commercial")
     quality = user("quality")
-    operator = user("operator")
     prod_sup = user("prod_sup")
-    logistics = user("logistics")
-    engineer = user("engineer")
 
     # ── visits ─────────────────────────────────────────────────────────
     if not db.scalar(select(Visit.id)):
@@ -884,6 +984,8 @@ def init_db() -> None:
         if get_settings().seed_demo:
             seed_demo(db)
         seed_hr(db)
+        seed_shifts(db)
+        seed_holidays(db)
         seed_workshop(db)
         sync_all(db)   # FRS 18.5 — populate ERP cache at startup
         from .stores_service import init_balances_from_erp

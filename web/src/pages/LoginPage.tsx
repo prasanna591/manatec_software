@@ -28,42 +28,41 @@ export default function LoginPage() {
   }
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%)',
-      }}
-    >
-      <Card style={{ width: 380 }} styles={{ body: { padding: 32 } }}>
-        <Typography.Title level={3} style={{ marginTop: 0, textAlign: 'center' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--color-bg)' }}>
+      <Card
+        style={{ width: 360 }}
+        styles={{ body: { padding: 32 } }}
+      >
+        <Typography.Title level={3} style={{ margin: 0, textAlign: 'center', fontSize: 24, letterSpacing: '-0.01em' }}>
           Manatec Digital
         </Typography.Title>
-        <Typography.Paragraph type="secondary" style={{ textAlign: 'center' }}>
-          Integrated Digital Operations Platform
+        <Typography.Paragraph type="secondary" style={{ textAlign: 'center', marginTop: 8, fontSize: 14, color: 'var(--color-text-muted)' }}>
+          Plant operations — sign in to your account
         </Typography.Paragraph>
 
-        {error ? <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} /> : null}
+        {error ? <Alert type="error" message={error} showIcon style={{ marginBottom: 20 }} /> : null}
 
-        <Form<LoginValues> onFinish={onFinish} layout="vertical" requiredMark={false}>
-          <Form.Item name="username" label="Employee code" rules={[{ required: true, message: 'Enter your employee code' }]}>
+        <Form<LoginValues> onFinish={onFinish} layout="vertical" requiredMark={false} style={{ marginTop: 16 }}>
+          <Form.Item
+            name="username"
+            label="Employee code"
+            rules={[{ required: true, message: 'Enter your employee code' }]}
+          >
             <Input prefix={<UserOutlined />} autoComplete="username" placeholder="e.g. manager" size="large" />
           </Form.Item>
-          <Form.Item name="password" label="Password" rules={[{ required: true, message: 'Enter your password' }]}>
+          <Form.Item
+            name="password"
+            label="Password"
+            rules={[{ required: true, message: 'Enter your password' }]}
+          >
             <Input.Password prefix={<LockOutlined />} autoComplete="current-password" placeholder="Password" size="large" />
           </Form.Item>
           <Form.Item style={{ marginBottom: 0 }}>
             <Button type="primary" htmlType="submit" block size="large" loading={busy}>
-              SIGN IN
+              Sign in
             </Button>
           </Form.Item>
         </Form>
-
-        <Typography.Paragraph type="secondary" style={{ textAlign: 'center', marginBottom: 0, marginTop: 16, fontSize: 12 }}>
-          Demo: admin / admin123 · manager / demo123
-        </Typography.Paragraph>
       </Card>
     </div>
   );

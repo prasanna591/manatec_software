@@ -1,0 +1,11 @@
+{
+  "name": "manatec-web-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node serve.mjs",
+    "start": "node serve.mjs",
+    "build": "cd ../mobile && EXPO_PUBLIC_API_URL=/api/v1 npx expo export --platform web --clear --output-dir ../web-mobile/dist"
+  }
+}

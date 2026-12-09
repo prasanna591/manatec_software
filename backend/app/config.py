@@ -16,8 +16,10 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     refresh_expire_days: int = 14        # FRS 5.3 refresh token
     mock_erp_items: int = 54             # size of mock ERP catalogue (real captured components)
-    sync_interval_minutes: int = 15      # FRS 18.5 stock default
     seed_demo: bool = True               # demo users/tasks for the UI-first phase
+    # Wall-clock timezone for shift windows (shift start/end are plant-local
+    # "HH:MM"). Punches/timestamps are stored in UTC; convert at the boundary.
+    plant_timezone: str = "Asia/Kolkata"
 
 
 @lru_cache

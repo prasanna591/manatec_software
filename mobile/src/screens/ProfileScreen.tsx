@@ -7,19 +7,27 @@ import { api } from '../api/client';
 import type { SessionInfo } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { ACTIONS } from '../auth/permissions';
-import { Button, Card, Divider, KeyValue, Monogram, SectionHeader } from '../components/ui';
-import {
+import { Button, Card, Divider, KeyValue, Monogram, SectionHeader } from '../components/ui';import {
   colors,
   formatDateTime,
   NOT_SET,
   radius,
   spacing,
+  touch,
   typography,
   withAlpha,
 } from '../theme';
 
 export default function ProfileScreen() {
-  const { user, signOut, signOutAll } = useAuth();
+  const {
+    user,
+    signOut,
+    signOutAll,
+    biometricAvailable,
+    biometricEnabled,
+    enableBiometrics,
+    disableBiometrics,
+  } = useAuth();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
 
   /** Group the flat "Module:action" grants by module so access is readable. */
@@ -141,6 +149,37 @@ export default function ProfileScreen() {
         )}
       </Card>
 
+      {biometricAvailable ? (
+        <>
+          <SectionHeader label="Biometric sign-in" />
+          <Card style={styles.card}>
+            <View style={styles.bioRow}>
+              <View style={styles.bioText}>
+                <Text style={styles.bioTitle}>
+                  {biometricEnabled ? 'Sign in with biometrics' : 'Enable biometric sign-in'}
+                </Text>
+                <Text style={styles.bioSub}>
+                  {biometricEnabled
+                    ? 'Use Face ID / fingerprint to return to the app without typing your password.'
+                    : 'Authenticate with Face ID / fingerprint for faster sign-in on this device (valid 24 h).'}
+                </Text>
+              </View>
+              <Button
+                label={biometricEnabled ? 'Turn off' : 'Turn on'}
+                variant={biometricEnabled ? 'secondary' : 'primary'}
+                compact
+                loading={false}
+                onPress={biometricEnabled ? disableBiometrics : enableBiometrics}
+                style={styles.bioBtn}
+              />
+            </View>
+          </Card>
+          <Text style={styles.footnote}>
+            Biometric data never leaves your device. Turning this off clears the stored preference.
+          </Text>
+        </>
+      ) : null}
+
       <Button
         label="Sign out"
         variant="danger"
@@ -195,4 +234,14 @@ const styles = StyleSheet.create({
   sessionEmpty: { ...typography.bodyMuted, paddingVertical: spacing.sm },
   signOut: { marginTop: spacing.lg },
   signOutAll: { marginTop: spacing.sm },
+  bioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.sm,
+  },
+  bioText: { flex: 1 },
+  bioTitle: { ...typography.body, fontWeight: '700' },
+  bioSub: { ...typography.bodyMuted, marginTop: 2 },
+  bioBtn: { minHeight: touch.compact, paddingHorizontal: spacing.md },
 });

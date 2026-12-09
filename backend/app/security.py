@@ -16,6 +16,19 @@ from .db import get_db
 from .errors import ApiError
 from .models import Permission, User
 
+
+def has_permission(db: Session, user: User, module: str, action: str) -> bool:
+    """True when the role holds ``module:action``; ADMIN bypasses like requires()."""
+    if user.role.code == "ADMIN":
+        return True
+    return db.scalar(
+        select(Permission.id).where(
+            Permission.role_id == user.role_id,
+            Permission.module == module,
+            Permission.action == action,
+        )
+    ) is not None
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { App, Card, Col, Row, Statistic, Table, Tag, Timeline, Tabs } from 'antd';
+import { App, Button, Card, Col, Row, Statistic, Table, Tag, Timeline, Tabs } from 'antd';
 import type { TableProps } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 
@@ -7,9 +7,7 @@ import { api } from '../api/client';
 import { isSessionExpired, useAuth } from '../auth/AuthContext';
 import type { Activity, DashboardKpis, DepartmentStatus, EmployeeDashboardStats } from '../api/types';
 
-const BAR_COLORS = ['#1890ff', '#52c41a', '#faad14', '#f5222d', '#722ed1', '#13c2c2', '#eb2f96', '#fa8c16', '#a0d911', '#2f54eb'];
-
-const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: string; value: number; color?: string }[]; height?: number; width?: string | number }) => {
+const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: string; value: number }[]; height?: number; width?: string | number }) => {
   const max = Math.max(...data.map(d => d.value), 1);
   const barWidth = 36;
   const gap = 24;
@@ -19,19 +17,19 @@ const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: strin
   const bottomPad = 30;
   const topPad = 10;
   const chartHeight = height - topPad - bottomPad;
+  const axisStyle = { stroke: 'var(--color-border)' };
+  const gridStyle = { stroke: 'var(--color-bg-hover)', strokeDasharray: '4,4' };
+  const labelStyle = { fill: 'var(--color-text-muted)', fontSize: 10 };
+  const valueStyle = { fill: 'var(--color-text-primary)', fontSize: 11, fontWeight: 600 };
   return (
-    <svg width={svgWidth + leftPad} height={height} style={{ display: 'block', overflow: 'visible' }}>
-      {/* Y axis */}
-      <line x1={leftPad} y1={topPad} x2={leftPad} y2={height - bottomPad} stroke="#ddd" />
-      {/* X axis */}
-      <line x1={leftPad} y1={height - bottomPad} x2={svgWidth + leftPad} y2={height - bottomPad} stroke="#ddd" />
-      {/* Grid lines */}
+    <svg width={svgWidth + leftPad} height={height} style={{ display: 'block', overflow: 'visible' }} role="img" aria-label="Bar chart">
+      <line x1={leftPad} y1={topPad} x2={leftPad} y2={height - bottomPad} style={axisStyle} />
+      <line x1={leftPad} y1={height - bottomPad} x2={svgWidth + leftPad} y2={height - bottomPad} style={axisStyle} />
       {[0, 0.25, 0.5, 0.75, 1].map(frac => (
-        <line key={frac} x1={leftPad} y1={topPad + chartHeight * (1 - frac)} x2={svgWidth + leftPad} y2={topPad + chartHeight * (1 - frac)} stroke="#f0f0f0" strokeDasharray="4,4" />
+        <line key={frac} x1={leftPad} y1={topPad + chartHeight * (1 - frac)} x2={svgWidth + leftPad} y2={topPad + chartHeight * (1 - frac)} style={gridStyle} />
       ))}
-      {/* Y labels */}
       {[0, 0.25, 0.5, 0.75, 1].map(frac => (
-        <text key={frac} x={leftPad - 8} y={topPad + chartHeight * (1 - frac) + 4} textAnchor="end" fontSize={10} fill="#999">
+        <text key={frac} x={leftPad - 8} y={topPad + chartHeight * (1 - frac) + 4} textAnchor="end" style={labelStyle}>
           {Math.round(max * frac)}
         </text>
       ))}
@@ -41,9 +39,9 @@ const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: strin
         const y = height - bottomPad - barHeight;
         return (
           <g key={i}>
-            <rect x={x} y={y} width={barWidth} height={barHeight} fill={d.color || BAR_COLORS[i % BAR_COLORS.length]} rx={2} />
-            <text x={x + barWidth / 2} y={height - bottomPad + 14} textAnchor="middle" fontSize={10} fill="#666">{d.label}</text>
-            <text x={x + barWidth / 2} y={y - 4} textAnchor="middle" fontSize={11} fill="#333" fontWeight="bold">{d.value}</text>
+            <rect x={x} y={y} width={barWidth} height={barHeight} style={{ fill: 'var(--color-accent)', rx: 3 }} />
+            <text x={x + barWidth / 2} y={height - bottomPad + 15} textAnchor="middle" style={labelStyle}>{d.label}</text>
+            <text x={x + barWidth / 2} y={y - 5} textAnchor="middle" style={valueStyle}>{d.value}</text>
           </g>
         );
       })}
@@ -65,18 +63,18 @@ const PieChart = ({ data, size = 200 }: { data: { label: string; value: number; 
     const y2 = center + radius * Math.sin(end);
     const largeArc = sliceAngle > Math.PI ? 1 : 0;
     const path = `M ${center} ${center} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z`;
-    return { cumulative: end, paths: [...acc.paths, <path key={acc.paths.length} d={path} fill={d.color} />] };
+    return { cumulative: end, paths: [...acc.paths, <path key={acc.paths.length} d={path} style={{ fill: d.color }} />] };
   }, { cumulative: -Math.PI / 2, paths: [] as React.ReactElement[] }).paths;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Pie chart">
       {slices}
-      {/* center hole for donut look */}
-      <circle cx={center} cy={center} r={radius * 0.55} fill="#fff" />
+      <circle cx={center} cy={center} r={radius * 0.55} style={{ fill: 'var(--color-bg)' }} />
     </svg>
   );
 };
 
 const LineChart = ({ data, height = 200, width = '100%' }: { data: { x: string; y: number }[]; height?: number; width?: string | number }) => {
+  if (data.length === 0) return null;
   const maxY = Math.max(...data.map(d => d.y), 1);
   const minY = Math.min(...data.map(d => d.y), 0);
   const svgWidth = typeof width === 'number' ? width : 560;
@@ -87,36 +85,36 @@ const LineChart = ({ data, height = 200, width = '100%' }: { data: { x: string; 
   const chartWidth = svgWidth - leftPad - rightPad;
   const chartHeight = height - topPad - bottomPad;
   const stepX = chartWidth / (data.length - 1 || 1);
+  const axisStyle = { stroke: 'var(--color-border)' };
+  const gridStyle = { stroke: 'var(--color-bg-hover)', strokeDasharray: '4,4' };
+  const labelStyle = { fill: 'var(--color-text-muted)', fontSize: 10 };
+  const lineStyle = { fill: 'none', stroke: 'var(--color-accent)', strokeWidth: 2 };
+  const pointStyle = { fill: 'var(--color-accent)' };
   const points = data.map((d, i) => {
     const x = leftPad + i * stepX;
     const y = topPad + chartHeight - ((d.y - minY) / (maxY - minY || 1)) * chartHeight;
     return `${x},${y}`;
   }).join(' ');
   return (
-    <svg width={svgWidth} height={height}>
-      {/* Grid */}
+    <svg width={svgWidth} height={height} role="img" aria-label="Line chart">
       {[0, 0.25, 0.5, 0.75, 1].map(frac => (
-        <line key={frac} x1={leftPad} y1={topPad + chartHeight * frac} x2={leftPad + chartWidth} y2={topPad + chartHeight * frac} stroke="#f0f0f0" strokeDasharray="4,4" />
+        <line key={frac} x1={leftPad} y1={topPad + chartHeight * frac} x2={leftPad + chartWidth} y2={topPad + chartHeight * frac} style={gridStyle} />
       ))}
-      {/* Axes */}
-      <line x1={leftPad} y1={topPad} x2={leftPad} y2={topPad + chartHeight} stroke="#ddd" />
-      <line x1={leftPad} y1={topPad + chartHeight} x2={leftPad + chartWidth} y2={topPad + chartHeight} stroke="#ddd" />
-      {/* Y labels */}
+      <line x1={leftPad} y1={topPad} x2={leftPad} y2={topPad + chartHeight} style={axisStyle} />
+      <line x1={leftPad} y1={topPad + chartHeight} x2={leftPad + chartWidth} y2={topPad + chartHeight} style={axisStyle} />
       {[0, 0.25, 0.5, 0.75, 1].map(frac => (
-        <text key={frac} x={leftPad - 8} y={topPad + chartHeight * (1 - frac) + 4} textAnchor="end" fontSize={10} fill="#999">
+        <text key={frac} x={leftPad - 8} y={topPad + chartHeight * (1 - frac) + 4} textAnchor="end" style={labelStyle}>
           {Math.round(minY + (maxY - minY) * (1 - frac))}
         </text>
       ))}
-      {/* Line */}
-      <polyline fill="none" stroke="#1890ff" strokeWidth={2} points={points} />
-      {/* Points */}
+      <polyline points={points} style={lineStyle} />
       {data.map((d, i) => {
         const x = leftPad + i * stepX;
         const y = topPad + chartHeight - ((d.y - minY) / (maxY - minY || 1)) * chartHeight;
         return (
           <g key={i}>
-            <circle cx={x} cy={y} r={4} fill="#1890ff" />
-            <text x={x} y={topPad + chartHeight + 16} textAnchor="middle" fontSize={10} fill="#666">{d.x}</text>
+            <circle cx={x} cy={y} r={4} style={pointStyle} />
+            <text x={x} y={topPad + chartHeight + 16} textAnchor="middle" style={labelStyle}>{d.x}</text>
           </g>
         );
       })}
@@ -168,17 +166,17 @@ export default function DashboardPage() {
       dataIndex: 'status',
       width: 120,
       render: (s: DepartmentStatus['status']) =>
-        s === 'attention' ? <Tag color="volcano">Attention</Tag> : <Tag color="green">Normal</Tag>,
+        s === 'attention' ? <Tag color="red">Attention</Tag> : <Tag color="green">Normal</Tag>,
     },
   ];
 
   return (
     <div>
-      <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
-        <h2 style={{ margin: 0 }}>Operations overview</h2>
-        <a onClick={() => void load()}>
-          <ReloadOutlined /> Refresh
-        </a>
+      <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
+        <h2 style={{ margin: 0, color: 'var(--color-text-primary)' }}>Operations overview</h2>
+        <Button onClick={() => void load()} icon={<ReloadOutlined />} size="small">
+          Refresh
+        </Button>
       </Row>
 
       <Row gutter={[16, 16]}>
@@ -189,7 +187,7 @@ export default function DashboardPage() {
         </Col>
         <Col xs={12} md={6} lg={3}>
           <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Open orders" value={kpis?.orders_open ?? 0} valueStyle={{ color: '#d46b08' }} />
+            <Statistic title="Open orders" value={kpis?.orders_open ?? 0} />
           </Card>
         </Col>
         <Col xs={12} md={6} lg={3}>
@@ -204,12 +202,12 @@ export default function DashboardPage() {
         </Col>
         <Col xs={12} md={6} lg={3}>
           <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Delayed orders" value={kpis?.delayed_orders ?? 0} valueStyle={{ color: '#cf1322' }} />
+            <Statistic title="Delayed orders" value={kpis?.delayed_orders ?? 0} />
           </Card>
         </Col>
         <Col xs={12} md={6} lg={3}>
           <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Material alerts" value={kpis?.material_alerts ?? 0} valueStyle={{ color: kpis?.material_alerts ? '#cf1322' : undefined }} />
+            <Statistic title="Material alerts" value={kpis?.material_alerts ?? 0} />
           </Card>
         </Col>
         <Col xs={12} md={6} lg={3}>
@@ -220,11 +218,10 @@ export default function DashboardPage() {
         <Col xs={12} md={6} lg={3}>
           <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
             <Statistic
-              title="On‑time delivery"
+              title="On-time delivery"
               value={kpis && kpis.orders ? Math.round(((kpis.orders - (kpis.delayed_orders ?? 0)) / kpis.orders) * 100) : 0}
               suffix="%"
               precision={1}
-              valueStyle={{ color: '#52c41a' }}
             />
           </Card>
         </Col>
@@ -248,7 +245,7 @@ export default function DashboardPage() {
               <>
                 <strong>{a.actor}</strong> {a.action} {a.entity_type}
                 {a.entity_ref ? ` · ${a.entity_ref}` : ''}
-                <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 12 }}>
+                <div style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>
                   {new Date(a.at).toLocaleString()}
                 </div>
               </>
@@ -271,11 +268,10 @@ export default function DashboardPage() {
                       data={employeeStats.by_department.map(d => ({
                         label: d.dept_code,
                         value: d.count,
-                        color: '#1890ff',
                       }))}
                       height={260}
                     />
-                    <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
+                    <div style={{ marginTop: 12, fontSize: 12, color: 'var(--color-text-muted)' }}>
                       Total employees: {employeeStats.total}
                     </div>
                   </div>
@@ -288,10 +284,10 @@ export default function DashboardPage() {
                   <div style={{ paddingTop: 16, display: 'flex', justifyContent: 'center', gap: 32, flexWrap: 'wrap' }}>
                     <div style={{ textAlign: 'center' }}>
                       <PieChart
-                        data={employeeStats.by_role.map((r, i) => ({
+                        data={employeeStats.by_role.map((r) => ({
                           label: r.role_code,
                           value: r.count,
-                          color: BAR_COLORS[i % BAR_COLORS.length],
+                          color: 'var(--color-accent)',
                         }))}
                         size={260}
                       />
@@ -299,7 +295,7 @@ export default function DashboardPage() {
                     <div style={{ maxWidth: 280 }}>
                       {employeeStats.by_role.map(r => (
                         <div key={r.role_code} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                          <span>{r.role_name} ({r.role_code})</span>
+                          <span style={{ color: 'var(--color-text-primary)' }}>{r.role_name} ({r.role_code})</span>
                           <strong>{r.count}</strong>
                         </div>
                       ))}
@@ -312,14 +308,20 @@ export default function DashboardPage() {
                 label: 'Headcount Trend (6m)',
                 children: (
                   <div style={{ paddingTop: 16, textAlign: 'center' }}>
-                    <LineChart
-                      data={employeeStats.trend.map(t => ({ x: t.month, y: t.headcount }))}
-                      height={260}
-                      width={600}
-                    />
-                    <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
-                      Last 6 months (synthetic demo data)
-                    </div>
+                    {employeeStats.trend.length > 0 ? (
+                      <>
+                        <LineChart
+                          data={employeeStats.trend.map(t => ({ x: t.month, y: t.headcount }))}
+                          height={260}
+                          width={600}
+                        />
+                        <div style={{ marginTop: 12, fontSize: 12, color: 'var(--color-text-muted)' }}>
+                          Headcount over the last 6 months
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>No trend data available.</div>
+                    )}
                   </div>
                 ),
               },
@@ -328,7 +330,6 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* ---- Order Status ---- */}
       {kpis && (
         <Card title="Order status" style={{ marginTop: 16 }}>
           <Row gutter={[16, 16]}>
@@ -337,56 +338,19 @@ export default function DashboardPage() {
                 <PieChart
                   size={260}
                   data={[
-                    { label: 'Open', value: kpis.orders_open ?? 0, color: '#1890ff' },
-                    { label: 'Delayed', value: kpis.delayed_orders ?? 0, color: '#cf1322' },
-                    { label: 'Closed', value: Math.max((kpis.orders ?? 0) - (kpis.orders_open ?? 0) - (kpis.delayed_orders ?? 0), 0), color: '#52c41a' },
+                    { label: 'Open', value: kpis.orders_open ?? 0, color: 'var(--color-accent)' },
+                    { label: 'Delayed', value: kpis.delayed_orders ?? 0, color: 'var(--color-danger)' },
+                    { label: 'Closed', value: Math.max((kpis.orders ?? 0) - (kpis.orders_open ?? 0) - (kpis.delayed_orders ?? 0), 0), color: 'var(--color-success)' },
                   ]}
                 />
-                <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
+                <div style={{ marginTop: 12, fontSize: 12, color: 'var(--color-text-muted)' }}>
                   Total orders: {kpis.orders}
-                </div>
-              </div>
-            </Col>
-            <Col xs={24} md={12}>
-              <div style={{ textAlign: 'center', paddingTop: 8 }}>
-                <LineChart
-                  height={260}
-                  width={560}
-                  data={[
-                    { x: 'Jan', y: 62 },
-                    { x: 'Feb', y: 65 },
-                    { x: 'Mar', y: 68 },
-                    { x: 'Apr', y: 66 },
-                    { x: 'May', y: 70 },
-                    { x: 'Jun', y: Math.round(kpis?.production_pct ?? 65) },
-                  ]}
-                />
-                <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
-                  Production completion % (last 6 months)
                 </div>
               </div>
             </Col>
           </Row>
         </Card>
       )}
-
-      {/* ---- Top Items by Stock Value ---- */}
-      <Card title="Top 5 items by stock value" style={{ marginTop: 16 }}>
-        <BarChart
-          height={260}
-          width={720}
-          data={[
-            { label: 'ITM0001', value: 124500, color: '#1890ff' },
-            { label: 'ITM0002', value: 98200, color: '#52c41a' },
-            { label: 'ITM0003', value: 87600, color: '#faad14' },
-            { label: 'ITM0007', value: 76500, color: '#f5222d' },
-            { label: 'ITM0012', value: 65400, color: '#722ed1' },
-          ]}
-        />
-        <div style={{ marginTop: 12, fontSize: 12, color: '#666' }}>
-          Values in ₹ (demo data)
-        </div>
-      </Card>
     </div>
   );
 }

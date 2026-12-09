@@ -6,7 +6,7 @@ management), step 2 by HR/management. No workflow engine needed for now.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Department, Employee, LeaveBalance, LeaveRequest, Role, Task, User
+from ..models import Department, Employee, Holiday, LeaveBalance, LeaveRequest, Role, Task, User
 from ..security import get_current_user
 from ..services import audit, notify
 
@@ -91,8 +91,7 @@ def _dept_head_user(db: Session, lr: LeaveRequest) -> User | None:
     return head_emp.user if head_emp and head_emp.user else None
 
 
-def _ensure_balance(db: Session, emp: Employee, ltype: str, days: float) -> None:
-    year = date.today().year
+def _ensure_balance(db: Session, emp: Employee, ltype: str, days: float, year: int) -> None:
     rows = {r.leave_type: r for r in db.scalars(select(LeaveBalance).where(
         LeaveBalance.employee_id == emp.id, LeaveBalance.year == year)).all()}
     row = rows.get(ltype)
@@ -106,6 +105,27 @@ def _ensure_balance(db: Session, emp: Employee, ltype: str, days: float) -> None
             status.HTTP_400_BAD_REQUEST,
             f"Not enough {ltype} leave — {max(row.allocated - row.used, 0)} day(s) available",
         )
+
+
+def _holiday_dates(db: Session, start: date, end: date) -> set[date]:
+    rows = db.scalars(select(Holiday.date).where(
+        Holiday.date >= start, Holiday.date <= end)).all()
+    return set(rows)
+
+
+def _working_days(db: Session, start: date, end: date) -> float:
+    """Count Mon–Sat, excluding Sundays and plant holidays.
+
+    Saturday is a working day on the shop floor; Sunday is the weekly off.
+    """
+    holidays = _holiday_dates(db, start, end)
+    days = 0
+    cur = start
+    while cur <= end:
+        if cur.weekday() != 6 and cur not in holidays:
+            days += 1
+        cur += timedelta(days=1)
+    return float(days)
 
 
 class ApplyIn(BaseModel):
@@ -146,8 +166,13 @@ def apply_leave(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"leave_type must be one of {LEAVE_TYPES}")
     if body.to_date < body.from_date:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "to_date must be on/after from_date")
-    days = float((body.to_date - body.from_date).days + 1)
-    _ensure_balance(db, emp, body.leave_type, days)
+    days = _working_days(db, body.from_date, body.to_date)
+    if days <= 0:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "That range has no working days (Sundays and holidays are excluded)",
+        )
+    _ensure_balance(db, emp, body.leave_type, days, body.from_date.year)
 
     lr = LeaveRequest(employee_id=emp.id, leave_type=body.leave_type,
                       from_date=body.from_date, to_date=body.to_date,
@@ -200,6 +225,36 @@ def my_approvals(db: Session = Depends(get_db), user: User = Depends(get_current
 
 class DecideIn(BaseModel):
     note: str = ""
+
+
+@router.post("/{leave_id}/cancel")
+def cancel(
+    leave_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    lr = db.get(LeaveRequest, leave_id)
+    if not lr:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Leave request not found")
+    emp = _employee(db, user)
+    if lr.employee_id != emp.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only cancel your own requests")
+    if not lr.is_pending:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Cannot cancel a {lr.status} request")
+    lr.status = "cancelled"
+    task = db.scalar(select(Task).where(Task.source_ref == str(lr.id), Task.type == "approval"))
+    if task:
+        task.status = "done"
+    db.commit()
+    audit(db, actor=user, action="cancel", entity_type="leave", entity_ref=str(lr.id),
+          after={"status": "cancelled"}, ip=request.client.host if request.client else None)
+    head = _dept_head_user(db, lr)
+    if head:
+        notify(db, recipient_id=head.id, title="Leave request withdrawn",
+               body=f"{emp.name} withdrew a {lr.leave_type} leave request",
+               entity_type="leave", entity_ref=str(lr.id))
+    return _serialize(db, lr)
 
 
 @router.post("/{leave_id}/approve")

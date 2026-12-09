@@ -8,9 +8,8 @@ from sqlalchemy.orm import Session
 
 from . import atp_service, bom_service
 from .mfg_helpers import audit, items_map, post_ledger
-from .models import Item, ProdOrderLine, Product, ProductionOrder, Quote, User
+from .models import ProdOrderLine, Product, ProductionOrder, Quote, User
 from .workflows import transition_objects, transition_statuses
-
 
 # State machine definition
 ProductionStatus = Literal[
@@ -91,7 +90,7 @@ def create_production_order(
         product_id=product_id,
         qty=qty,
         due_date=due_date,
-        status="draft",  # start as draft
+        status="planned",
         source_quote_id=source_quote_id,
         created_by=user_id,
     )
