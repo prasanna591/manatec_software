@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     refresh_expire_days: int = 14        # FRS 5.3 refresh token
     mock_erp_items: int = 54             # size of mock ERP catalogue
-    seed_demo: bool = True               # demo users/tasks for the UI-first phase
+    seed_demo: bool = False              # demo users/tasks/operational rows (tests enable it)
     app_env: str = "dev"                 # dev | staging | prod — gates demo seeding
     # Wall-clock timezone for shift windows (shift start/end are plant-local
     # "HH:MM"). Punches/timestamps are stored in UTC; convert at the boundary.

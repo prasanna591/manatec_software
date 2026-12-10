@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -6,8 +6,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { api } from '../api/client';
 import type { SessionInfo } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { ACTIONS } from '../auth/permissions';
-import { Button, Card, Divider, KeyValue, Monogram, SectionHeader } from '../components/ui';import {
+import { Button, Card, Divider, KeyValue, Monogram, SectionHeader } from '../components/ui';
+import {
   colors,
   formatDateTime,
   NOT_SET,
@@ -15,7 +15,6 @@ import { Button, Card, Divider, KeyValue, Monogram, SectionHeader } from '../com
   spacing,
   touch,
   typography,
-  withAlpha,
 } from '../theme';
 
 export default function ProfileScreen() {
@@ -29,19 +28,6 @@ export default function ProfileScreen() {
     disableBiometrics,
   } = useAuth();
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
-
-  /** Group the flat "Module:action" grants by module so access is readable. */
-  const grouped = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const grant of user?.permissions ?? []) {
-      const [mod, action] = grant.split(':');
-      if (!mod || !action) continue;
-      const list = map.get(mod) ?? [];
-      list.push(ACTIONS[action as keyof typeof ACTIONS] ?? action);
-      map.set(mod, list);
-    }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [user?.permissions]);
 
   // Device/session list (AGENT.md §3). Best-effort: never blocks the screen.
   // Refetches on focus so a session created on another device appears quickly.
@@ -100,29 +86,6 @@ export default function ProfileScreen() {
         <Divider />
         <KeyValue label="Permission grants" value={`${user.permissions.length}`} />
       </Card>
-
-      <SectionHeader label={`Access by module (${grouped.length})`} />
-      <Card style={styles.card}>
-        {grouped.map(([mod, actions], i) => (
-          <View key={mod}>
-            {i > 0 ? <Divider /> : null}
-            <View style={styles.permRow}>
-              <Text style={styles.permModule}>{mod}</Text>
-              <View style={styles.actions}>
-                {actions.map((a) => (
-                  <View key={a} style={styles.actionChip}>
-                    <Text style={styles.actionChipText}>{a}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          </View>
-        ))}
-      </Card>
-
-      <Text style={styles.footnote}>
-        Access is enforced by the server. Hiding a control never grants a permission.
-      </Text>
 
       <SectionHeader label={`Active devices (${sessions.length})`} />
       <Card style={styles.card}>
@@ -216,16 +179,6 @@ const styles = StyleSheet.create({
   },
   roleChipText: { color: '#ffffff', fontSize: 12, fontWeight: '800', letterSpacing: 0.6 },
   card: { marginBottom: spacing.md },
-  permRow: { paddingVertical: spacing.sm, gap: spacing.sm },
-  permModule: { ...typography.body, fontWeight: '700' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  actionChip: {
-    backgroundColor: withAlpha(colors.primary, 0.1),
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  actionChipText: { fontSize: 11, color: colors.primaryDark, fontWeight: '700' },
   footnote: { ...typography.caption, textAlign: 'center', marginTop: spacing.sm },
   sessionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   sessionText: { flex: 1 },

@@ -174,7 +174,7 @@ def seed_demo(db: Session) -> None:
         db.commit()
 
 
-def seed_mfg(db: Session) -> None:
+def seed_mfg(db: Session, include_demo: bool = True) -> None:
     """Idempotent seed of the manufacturing spine (ported from manatec_platform.seed_all):
     product families + 95-product catalogue, suppliers, items + lead-times,
     opening inventory from sample file, and sample BOMs (incl. a multi-level
@@ -322,6 +322,12 @@ def seed_mfg(db: Session) -> None:
                                         lead_time_days=hi, moq=0, price=0))
                 existing.add(code)
     db.flush()
+
+    # Catalogue, suppliers and item master are real master data. Everything
+    # below this line is demo/operational seeding (prices, stock, BOMs).
+    if not include_demo:
+        db.commit()
+        return
 
     # ── demo prices on suppliers (so POs & shortage values are meaningful) ─
     demo_price = {
@@ -984,17 +990,20 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed(db)
-        seed_mfg(db)
-        if get_settings().seed_demo:
+        demo = get_settings().seed_demo
+        seed_mfg(db, include_demo=demo)
+        if demo:
             seed_demo(db)
-        seed_hr(db)
-        seed_shifts(db)
-        seed_holidays(db)
-        seed_workshop(db)
-        sync_all(db)   # FRS 18.5 — populate ERP cache at startup
+            seed_hr(db)
+            seed_shifts(db)
+            seed_holidays(db)
+            seed_workshop(db)
+        if demo:
+            sync_all(db)   # FRS 18.5 — populate ERP cache at startup
         from .stores_service import init_balances_from_erp
 
-        init_balances_from_erp(db)   # FRS 10.1 — seed platform stock ledger from ERP cache
+        if demo:
+            init_balances_from_erp(db)   # FRS 10.1 — seed platform stock ledger from ERP cache
 
 
 if __name__ == "__main__":
