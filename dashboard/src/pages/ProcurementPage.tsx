@@ -23,7 +23,6 @@ export default function ProcurementPage() {
   const [poForm] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [p, s, po] = await Promise.all([api.catalogProducts('', ''), api.catalogSuppliers(), api.purchaseOrders()]);
       setProducts(p.items);
@@ -141,7 +140,7 @@ export default function ProcurementPage() {
     <div>
       <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Procurement</h2>
-        <a onClick={() => void load()}>
+        <a onClick={() => { setLoading(true); void load(); }}>
           <ReloadOutlined /> Refresh
         </a>
       </Row>

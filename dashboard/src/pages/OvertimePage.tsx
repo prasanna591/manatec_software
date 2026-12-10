@@ -24,7 +24,6 @@ export default function OvertimePage() {
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [m, q] = await Promise.all([api.overtimeMe(), api.overtimeApprovals().catch(() => [] as OvertimeRequestRow[])]);
       setMine(m); setQueue(q);

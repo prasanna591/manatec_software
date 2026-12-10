@@ -22,7 +22,6 @@ export default function AuditPage() {
   const [actor, setActor] = useState<string | undefined>();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       setRows(await api.audit({ entityType, actor, limit: 200 }));
     } catch (e) {
@@ -61,12 +60,12 @@ export default function AuditPage() {
       title="Audit log"
       extra={
         <Space>
-          <Input placeholder="Actor" allowClear onChange={(e) => setActor(e.target.value || undefined)} />
+          <Input placeholder="Actor" allowClear onChange={(e) => { setLoading(true); setActor(e.target.value || undefined); }} />
           <Select
             placeholder="Entity type"
             allowClear
             style={{ width: 180 }}
-            onChange={setEntityType}
+            onChange={(v) => { setLoading(true); setEntityType(v); }}
             options={Array.from(new Set(rows.map((r) => r.entity_type))).map((v) => ({
               value: v,
               label: v,

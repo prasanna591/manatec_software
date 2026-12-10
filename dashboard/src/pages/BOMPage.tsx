@@ -19,7 +19,6 @@ export default function BOMPage() {
   const [selected, setSelected] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [b, a] = await Promise.all([api.bomProducts(), api.atpBuildable()]);
       setProducts(b.items);
@@ -68,7 +67,7 @@ export default function BOMPage() {
     <div>
       <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Bill of materials · Available-to-promise</h2>
-        <a onClick={() => void load()}>
+        <a onClick={() => { setLoading(true); void load(); }}>
           <ReloadOutlined /> Refresh
         </a>
       </Row>
@@ -101,10 +100,9 @@ function BomDetail({ productId, atp }: { productId: number; atp: AtpResult | nul
   const [tree, setTree] = useState<BomTreeNode[]>([]);
   const [qty, setQty] = useState<number>(1);
   const [whatIf, setWhatIf] = useState<AtpResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const d = await api.bomDetail(productId);
       setMeta(d.meta);

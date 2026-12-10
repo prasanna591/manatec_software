@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { Card, SectionHeader } from '../components/ui';
 import { usePressFeedback } from '../motion';
 import { accentFor, colors, radius, spacing, typography, withAlpha } from '../theme';
-import type { ServiceRoute } from '../navigation/RootNavigator';
+import type { ServiceRoute } from '../navigation/services';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
@@ -45,7 +45,7 @@ export default function ServicesScreen() {
   const { user, can } = useAuth();
   const navigation = useNavigation<any>();
 
-    const everyone: ServiceItem[] = [
+  const everyone: ServiceItem[] = [
     {
       route: 'Attendance',
       title: 'Attendance',
@@ -69,12 +69,6 @@ export default function ServicesScreen() {
       title: 'Holiday calendar',
       subtitle: 'Plant holidays this year',
       icon: 'sparkles',
-    },
-    {
-      route: 'TrainingFeedback',
-      title: 'Training Feedback',
-      subtitle: 'Rate & review training sessions',
-      icon: 'chatbubble',
     },
   ];
 
@@ -110,6 +104,14 @@ export default function ServicesScreen() {
       icon: 'people',
     });
   }
+  if (can('Training', 'view')) {
+    everyone.push({
+      route: 'TrainingFeedback',
+      title: 'Training Feedback',
+      subtitle: 'Rate & review training sessions',
+      icon: 'chatbubble',
+    });
+  }
 
   // Common company-wide service: any employee may raise one, so it is not gated
   // behind a department the way the rest of this list is.
@@ -122,12 +124,14 @@ export default function ServicesScreen() {
     });
   }
 
-  everyone.push({
-    route: 'Notices',
-    title: 'Company notices',
-    subtitle: 'Official announcements',
-    icon: 'megaphone',
-  });
+  if (can('Notifications', 'view')) {
+    everyone.push({
+      route: 'Notices',
+      title: 'Company notices',
+      subtitle: 'Official announcements',
+      icon: 'megaphone',
+    });
+  }
 
   const security: ServiceItem[] = can('Guests', 'view')
     ? [

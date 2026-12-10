@@ -156,12 +156,12 @@ export default function ProfileScreen() {
             <View style={styles.bioRow}>
               <View style={styles.bioText}>
                 <Text style={styles.bioTitle}>
-                  {biometricEnabled ? 'Sign in with biometrics' : 'Enable biometric sign-in'}
+                  {biometricEnabled ? 'Biometric unlock is on' : 'Enable biometric unlock'}
                 </Text>
                 <Text style={styles.bioSub}>
                   {biometricEnabled
-                    ? 'Use Face ID / fingerprint to return to the app without typing your password.'
-                    : 'Authenticate with Face ID / fingerprint for faster sign-in on this device (valid 24 h).'}
+                    ? 'Face ID / fingerprint unlocks the app. You will be asked again after 24 hours.'
+                    : 'Protect this device with Face ID / fingerprint. The unlock lasts 24 hours.'}
                 </Text>
               </View>
               <Button

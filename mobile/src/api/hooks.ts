@@ -328,12 +328,13 @@ export function useRegularize(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: api.attendanceRegularize,
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.attendance.regularizations });
       queryClient.invalidateQueries({ queryKey: queryKeys.attendance.me });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -382,13 +383,14 @@ export function useHolidayCreate(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: api.holidayCreate,
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: ['holidays'] });
       queryClient.invalidateQueries({ queryKey: ['attendance', 'summary'] });
       queryClient.invalidateQueries({ queryKey: ['shifts', 'me'] });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -441,12 +443,13 @@ export function useExpenseCreate(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: api.expenseCreate,
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.expenses.me });
       queryClient.invalidateQueries({ queryKey: queryKeys.expenses.approvals });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -507,12 +510,13 @@ export function useOvertimeCreate(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: api.overtimeCreate,
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.overtime.me });
       queryClient.invalidateQueries({ queryKey: queryKeys.overtime.approvals });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -573,12 +577,13 @@ export function useHelpdeskCreate(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: api.helpdeskCreate,
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.me });
       queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.queue });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -592,16 +597,17 @@ export function useHelpdeskAction(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: ({ id, resolution }: { id: number; resolution?: string }) => {
       if (action === 'start') return api.helpdeskStart(id);
       if (action === 'resolve') return api.helpdeskResolve(id, resolution ?? '');
       return api.helpdeskClose(id);
     },
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.me });
       queryClient.invalidateQueries({ queryKey: queryKeys.helpdesk.queue });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -635,12 +641,13 @@ export function useLeaveApply(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    ...options,
     mutationFn: api.leaveApply,
-    onSuccess: () => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.leave.my });
       queryClient.invalidateQueries({ queryKey: queryKeys.leave.balances });
+      options?.onSuccess?.(...args);
     },
-    ...options,
   });
 }
 
@@ -850,11 +857,12 @@ export function usePostNotice(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: api.postNotice,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.notices.list });
-    },
     ...options,
+    mutationFn: api.postNotice,
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.notices.list });
+      options?.onSuccess?.(...args);
+    },
   });
 }
 
@@ -1517,7 +1525,7 @@ export function useCreateTrainingFeedbackForm(
   return useMutation({
     mutationFn: api.createTrainingFeedbackForm,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.training.feedbackForms() });
+      queryClient.invalidateQueries({ queryKey: ['training', 'feedbackForms'] });
     },
     ...options,
   });
@@ -1531,7 +1539,7 @@ export function usePublishTrainingFeedbackForm(
     mutationFn: ({ form_id, is_published }: { form_id: number; is_published: boolean }) =>
       api.publishTrainingFeedbackForm(form_id, is_published),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.training.feedbackForms() });
+      queryClient.invalidateQueries({ queryKey: ['training', 'feedbackForms'] });
     },
     ...options,
   });

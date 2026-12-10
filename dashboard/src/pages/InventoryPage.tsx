@@ -17,7 +17,6 @@ export default function InventoryPage() {
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const r = await api.inventoryStock();
       setStock(r.items);
@@ -99,7 +98,7 @@ export default function InventoryPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Part inventory</h2>
         <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+          <Button icon={<ReloadOutlined />} onClick={() => { setLoading(true); void load(); }}>
             Refresh
           </Button>
           <Button type="primary" onClick={() => setMovementOpen(true)}>
@@ -170,10 +169,9 @@ function AlertsTab({ alerts }: { alerts: StockAlert[] }) {
 function LedgerTab() {
   const { message } = App.useApp();
   const [rows, setRows] = useState<InventoryLedgerRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
     api
       .inventoryLedger(undefined, 200)
       .then((r) => setRows(r.items))

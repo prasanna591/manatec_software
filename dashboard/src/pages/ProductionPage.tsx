@@ -19,7 +19,6 @@ export default function ProductionPage() {
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [o, p] = await Promise.all([api.productionOrders(), api.catalogProducts('', '')]);
       setOrders(o.items);
@@ -150,7 +149,7 @@ export default function ProductionPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Production orders</h2>
         <Space>
-          <a onClick={() => void load()}>
+          <a onClick={() => { setLoading(true); void load(); }}>
             <ReloadOutlined /> Refresh
           </a>
           <Button type="primary" onClick={() => setOpen(true)}>

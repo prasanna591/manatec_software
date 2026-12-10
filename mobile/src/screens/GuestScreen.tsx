@@ -17,7 +17,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
-import { colors, formatDateTime, spacing, typography } from '../theme';
+import { colors, formWidth, formatDateTime, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
   pending: colors.warn,
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bannerWrap: { paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: spacing.md },
   list: { padding: spacing.md, paddingBottom: spacing.xxl },
-  form: { marginBottom: spacing.lg },
+  form: { ...formWidth, marginBottom: spacing.lg },
   field: { marginBottom: spacing.md },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   scopeNote: { ...typography.caption, marginBottom: spacing.md, lineHeight: 17 },

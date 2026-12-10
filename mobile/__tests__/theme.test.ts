@@ -5,6 +5,7 @@ import {
   formatDate,
   formatDateTime,
   NOT_SET,
+  todayIso,
   withAlpha,
 } from '../src/theme';
 
@@ -36,6 +37,17 @@ describe('formatDateTime', () => {
 
   it('falls back to NOT_SET for missing values', () => {
     expect(formatDateTime(null)).toBe(NOT_SET);
+  });
+});
+
+describe('todayIso (Asia/Kolkata)', () => {
+  it('rolls to the next plant day at 18:30 UTC', () => {
+    expect(todayIso(new Date('2026-12-10T18:29:59Z'))).toBe('2026-12-10');
+    expect(todayIso(new Date('2026-12-10T18:30:00Z'))).toBe('2026-12-11');
+  });
+
+  it('keeps the same plant day just after UTC midnight', () => {
+    expect(todayIso(new Date('2026-12-10T00:00:00Z'))).toBe('2026-12-10');
   });
 });
 

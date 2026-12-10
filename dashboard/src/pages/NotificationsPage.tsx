@@ -21,7 +21,6 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const all = await api.notifications(false);
       setItems(all);

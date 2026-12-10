@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { Animated, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -19,7 +19,7 @@ import {
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
 import { ripple, usePressFeedback } from '../motion';
-import { colors, formatDate, radius, spacing, tabularNums, typography, withAlpha } from '../theme';
+import { colors, formatDate, layout, radius, spacing, tabularNums, typography, withAlpha } from '../theme';
 import { setUnread } from '../unread';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
@@ -36,6 +36,10 @@ const isOpen = (t: Task) => t.status === 'open' || t.status === 'in_progress';
 function HomeScreen() {
   const { user, can, offline, reconnect } = useAuth();
   const navigation = useNavigation<any>();
+  const { width } = useWindowDimensions();
+  // Two columns only when the content area (not just the viewport) is wide.
+  const wide =
+    Platform.OS === 'web' && width - layout.sidebar - layout.pagePad * 2 >= 860;
   const isManager = can('Dashboard', 'export');
 
   const overviewQuery = useDashboardOverview();
@@ -152,6 +156,8 @@ function HomeScreen() {
 
       {error && !offline ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
+      <View style={wide ? styles.columns : undefined}>
+        <View style={wide ? styles.columnMain : undefined}>
       <SectionHeader label={current ? 'In progress' : 'Your work'} />
       <Card style={styles.card}>
         {current ? (
@@ -211,6 +217,8 @@ function HomeScreen() {
         </>
       ) : null}
 
+        </View>
+        <View style={wide ? styles.columnSide : undefined}>
       <SectionHeader label={isManager ? 'Plant pulse' : 'Plant pulse (read-only)'} />
       <Card style={styles.card}>
         <Pulse label="Production completion" value={kpis?.production_pct ?? 0} suffix="%" />
@@ -249,6 +257,8 @@ function HomeScreen() {
           </Text>
         ) : null}
       </Card>
+        </View>
+      </View>
     </ScrollView>
   );
 }
@@ -382,6 +392,9 @@ const styles = StyleSheet.create({
   kpiAlert: { color: colors.warnOnDark },
   kpiLabel: { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   card: { marginBottom: spacing.md },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xl },
+  columnMain: { flex: 1.4, minWidth: 0 },
+  columnSide: { flex: 1, minWidth: 0 },
   offlineStrip: {
     flexDirection: 'row',
     alignItems: 'center',

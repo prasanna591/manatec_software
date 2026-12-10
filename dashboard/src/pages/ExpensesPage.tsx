@@ -24,7 +24,6 @@ export default function ExpensesPage() {
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [m, q] = await Promise.all([api.expensesMe(), api.expensesApprovals().catch(() => [] as ExpenseClaim[])]);
       setMine(m);

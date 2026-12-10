@@ -23,7 +23,6 @@ export default function HelpdeskPage() {
   const [resForm] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [m, q] = await Promise.all([api.helpdeskMe(), api.helpdeskQueue().catch(() => [] as HelpdeskTicket[])]);
       setMine(m); setQueue(q);

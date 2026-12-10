@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -9,29 +9,32 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAuth } from '../auth/AuthContext';
 import { Button, ErrorBanner } from '../components/ui';
 import { ripple } from '../motion';
-import { colors, elevation, radius, spacing, typography, withAlpha } from '../theme';
+import { colors, elevation, layout, radius, spacing, typography, withAlpha } from '../theme';
 
-const DEMO_ACCOUNTS = [
-  { username: 'admin', password: 'admin123', role: 'ADMIN', label: 'Administrator' },
-  { username: 'manager', password: 'demo123', role: 'MGMT', label: 'Plant Manager' },
-  { username: 'stores', password: 'demo123', role: 'STORE', label: 'Stores' },
-  { username: 'purchase', password: 'demo123', role: 'PUR', label: 'Purchase' },
-  { username: 'planner', password: 'demo123', role: 'PLNR', label: 'Planning' },
-  { username: 'hr', password: 'demo123', role: 'HR', label: 'HR Officer' },
+const HIGHLIGHTS = [
+  'Your tasks, attendance and leave in one place',
+  'Role-based access for every department',
+  'Live plant metrics straight from the server',
 ];
 
 export default function LoginScreen() {
   const { signIn, signingIn, authError, biometricAvailable, biometricEnabled, enableBiometrics } = useAuth();
+  const { width } = useWindowDimensions();
+  const wide = Platform.OS === 'web' && width >= layout.webBreakpoint;
+
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showBiometricPrompt, setShowBiometricPrompt] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   const submit = async () => {
     if (!username.trim() || !password) {
@@ -48,11 +51,148 @@ export default function LoginScreen() {
     }
   };
 
-  const useDemo = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
-    setLocalError(null);
-  };
+  const form = (
+    <>
+      <Text style={wide ? styles.webTitle : typography.title} accessibilityRole="header">
+        Sign in
+      </Text>
+      <Text style={wide ? styles.webHint : styles.sheetHint}>
+        Use your plant credentials to continue.
+      </Text>
+
+      {authError || localError ? (
+        <ErrorBanner message={localError ?? (authError as string)} />
+      ) : null}
+
+      <View style={styles.field}>
+        <Text style={styles.label}>Username</Text>
+        <TextInput
+          value={username}
+          onChangeText={setUsername}
+          accessibilityLabel="Username"
+          placeholder="Enter your username"
+          placeholderTextColor={colors.textLight}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          textContentType="username"
+          style={styles.input}
+          returnKeyType="next"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          blurOnSubmit={false}
+          testID="login-username"
+        />
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>Password</Text>
+        <View style={styles.passwordWrap}>
+          <TextInput
+            ref={passwordRef}
+            value={password}
+            onChangeText={setPassword}
+            accessibilityLabel="Password"
+            accessibilityHint="Enter your account password"
+            placeholder="Enter your password"
+            placeholderTextColor={colors.textLight}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoComplete="current-password"
+            textContentType="password"
+            style={[styles.input, styles.passwordInput]}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+            testID="login-password"
+          />
+          <Pressable
+            onPress={() => setShowPassword((s) => !s)}
+            hitSlop={10}
+            style={styles.eye}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            accessibilityState={{ expanded: showPassword }}
+            {...ripple(colors.primary)}
+          >
+            <Text style={styles.eyeText}>{showPassword ? 'HIDE' : 'SHOW'}</Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <Button
+        label={signingIn ? 'Signing in…' : 'Sign in'}
+        onPress={submit}
+        loading={signingIn}
+        style={styles.cta}
+      />
+
+      {showBiometricPrompt ? (
+        <View style={styles.promptCard}>
+          <Text style={styles.promptTitle}>Sign in faster next time</Text>
+          <Text style={styles.promptBody}>
+            Enable Face ID / fingerprint so you can return without typing your password
+            (valid for 24 h).
+          </Text>
+          <View style={styles.promptActions}>
+            <Button
+              label="Enable biometrics"
+              onPress={async () => {
+                try {
+                  await enableBiometrics();
+                  setShowBiometricPrompt(false);
+                } catch {
+                  setLocalError('Could not enable biometrics.');
+                }
+              }}
+              style={styles.promptBtn}
+            />
+            <Pressable
+              onPress={() => setShowBiometricPrompt(false)}
+              style={styles.promptSkip}
+              accessibilityRole="button"
+              accessibilityLabel="Skip biometric setup"
+              {...ripple(colors.muted)}
+            >
+              <Text style={styles.promptSkipText}>Not now</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+
+  if (wide) {
+    return (
+      <View style={styles.webRoot}>
+        <View style={styles.webAside}>
+          <View style={styles.webOrbOne} />
+          <View style={styles.webOrbTwo} />
+          <Image source={require('../../assets/icon.png')} style={styles.webLogo} />
+          <Text style={styles.webBrand}>Manatec Digital</Text>
+          <Text style={styles.webTagline}>Plant operations, all in one place.</Text>
+          <View style={styles.webHighlights}>
+            {HIGHLIGHTS.map((point) => (
+              <View key={point} style={styles.webPoint}>
+                <Ionicons name="checkmark-circle" size={20} color={colors.warnOnDark} />
+                <Text style={styles.webPointText}>{point}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.webAsideFoot}>
+            Secure access for authorised plant staff.
+          </Text>
+        </View>
+
+        <ScrollView
+          style={styles.webFormPane}
+          contentContainerStyle={styles.webFormContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.webCard}>{form}</View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -73,122 +213,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={typography.title}>Sign in</Text>
-          <Text style={styles.sheetHint}>Use your plant credentials to continue.</Text>
-
-          {authError || localError ? (
-            <ErrorBanner message={localError ?? (authError as string)} />
-          ) : null}
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Username</Text>
-            <TextInput
-              value={username}
-              onChangeText={setUsername}
-              accessibilityLabel="Username"
-              placeholder="e.g. manager"
-              placeholderTextColor={colors.textLight}
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={styles.input}
-              returnKeyType="next"
-              testID="login-username"
-            />
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.passwordWrap}>
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                accessibilityLabel="Password"
-                accessibilityHint="Enter your account password"
-                placeholder="••••••••"
-                placeholderTextColor={colors.textLight}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                style={[styles.input, styles.passwordInput]}
-                returnKeyType="go"
-                onSubmitEditing={submit}
-                testID="login-password"
-              />
-              <Pressable
-                onPress={() => setShowPassword((s) => !s)}
-                hitSlop={10}
-                style={styles.eye}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                accessibilityState={{ expanded: showPassword }}
-                {...ripple(colors.primary)}
-              >
-                <Text style={styles.eyeText}>{showPassword ? 'HIDE' : 'SHOW'}</Text>
-              </Pressable>
-            </View>
-          </View>
-
-          <Button
-            label={signingIn ? 'Signing in…' : 'Sign in'}
-            onPress={submit}
-            loading={signingIn}
-            style={styles.cta}
-          />
-
-          {__DEV__ ? (
-            <>
-              <Text style={styles.demoLabel}>DEMO ACCOUNTS</Text>
-              <View style={styles.demoGrid}>
-                {DEMO_ACCOUNTS.map((a) => (
-                  <Pressable
-                    key={a.username}
-                    onPress={() => useDemo(a.username, a.password)}
-                    style={({ pressed }) => [styles.demoChip, pressed && styles.demoChipPressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Fill demo ${a.role} credentials`}
-                    accessibilityHint={a.label}
-                    {...ripple(colors.primary)}
-                  >
-                    <Text style={styles.demoRole}>{a.role}</Text>
-                    <Text style={styles.demoLabel2}>{a.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          ) : null}
-
-          {showBiometricPrompt ? (
-            <View style={styles.promptCard}>
-              <Text style={styles.promptTitle}>Sign in faster next time</Text>
-              <Text style={styles.promptBody}>
-                Enable Face ID / fingerprint so you can return to the app without typing your password
-                (valid for 24 h).
-              </Text>
-              <View style={styles.promptActions}>
-                <Button
-                  label="Enable biometrics"
-                  onPress={async () => {
-                    try {
-                      await enableBiometrics();
-                      setShowBiometricPrompt(false);
-                    } catch {
-                      setLocalError('Could not enable biometrics.');
-                    }
-                  }}
-                  style={styles.promptBtn}
-                />
-                <Pressable
-                  onPress={() => setShowBiometricPrompt(false)}
-                  style={styles.promptSkip}
-                  accessibilityRole="button"
-                  accessibilityLabel="Skip biometric setup"
-                  {...ripple(colors.muted)}
-                >
-                  <Text style={styles.promptSkipText}>Not now</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-
+          {form}
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -244,7 +269,7 @@ const styles = StyleSheet.create({
   field: { marginBottom: spacing.lg },
   label: { ...typography.caption, fontWeight: '700', marginBottom: 6, color: colors.text },
   input: {
-    height: 50,
+    minHeight: 50,
     backgroundColor: colors.card,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -258,21 +283,6 @@ const styles = StyleSheet.create({
   eye: { position: 'absolute', right: spacing.lg },
   eyeText: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   cta: { marginTop: spacing.sm },
-  demoLabel: { ...typography.overline, marginTop: spacing.xl, marginBottom: spacing.md },
-  demoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  demoChip: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    minWidth: '46%',
-    flexGrow: 1,
-  },
-  demoChipPressed: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  demoRole: { color: colors.primary, fontWeight: '800', fontSize: 13 },
-  demoLabel2: { ...typography.caption, marginTop: 1 },
   promptCard: {
     backgroundColor: colors.cardSoft,
     borderRadius: radius.lg,
@@ -288,4 +298,71 @@ const styles = StyleSheet.create({
   promptBtn: { flex: 1 },
   promptSkip: { paddingVertical: spacing.md },
   promptSkipText: { ...typography.caption, color: colors.muted, fontWeight: '700' },
+
+  webRoot: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
+  webAside: {
+    width: '46%',
+    maxWidth: 660,
+    backgroundColor: colors.primaryDeep,
+    paddingHorizontal: spacing.xxl + spacing.lg,
+    paddingVertical: spacing.xxl,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  webOrbOne: {
+    position: 'absolute',
+    width: 380,
+    height: 380,
+    borderRadius: 190,
+    backgroundColor: withAlpha('#ffffff', 0.05),
+    top: -140,
+    right: -120,
+  },
+  webOrbTwo: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    backgroundColor: withAlpha(colors.teal, 0.22),
+    bottom: -110,
+    left: -70,
+  },
+  webLogo: {
+    width: 68,
+    height: 68,
+    borderRadius: 18,
+    marginBottom: spacing.lg,
+    borderWidth: 2,
+    borderColor: withAlpha('#ffffff', 0.25),
+  },
+  webBrand: { color: '#ffffff', fontSize: 30, fontWeight: '800', letterSpacing: -0.6 },
+  webTagline: {
+    color: withAlpha('#ffffff', 0.82),
+    fontSize: 16,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xxl,
+  },
+  webHighlights: { gap: spacing.md, marginBottom: spacing.xxl },
+  webPoint: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  webPointText: { color: withAlpha('#ffffff', 0.9), fontSize: 14, flex: 1, lineHeight: 20 },
+  webAsideFoot: { color: withAlpha('#ffffff', 0.55), fontSize: 12 },
+  webFormPane: { flex: 1, backgroundColor: colors.bg },
+  webFormContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xxl,
+  },
+  webCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xxl,
+    ...elevation(2),
+  },
+  webTitle: { ...typography.display, fontSize: 26 },
+  webHint: { ...typography.bodyMuted, marginTop: 4, marginBottom: spacing.xl },
 });

@@ -47,7 +47,6 @@ export default function TrainingPage() {
   const [formForm] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [s, f, r] = await Promise.all([
         api.trainingSessions(),

@@ -311,12 +311,18 @@ async function request<T>(path: string, init: RequestInit = {}, isRetry = false)
   const res: Response = await fetchWithTimeout(path, { ...init, headers });
 
   // Reactive fallback for a token revoked server-side before its exp.
+  let refreshFailure: 'network' | 'auth' | null = null;
   if (res.status === 401 && !isRetry && refreshToken) {
     if (await refreshAccessToken()) return request<T>(path, init, true);
+    refreshFailure = lastRefreshFailure;
   }
 
   if (!res.ok) {
-    if (res.status === 401 && onUnauthorized) onUnauthorized();
+    // A dead token drops the session to the login screen. A refresh that
+    // failed because the API is unreachable must keep the offline session.
+    if (res.status === 401 && onUnauthorized && refreshFailure !== 'network') {
+      onUnauthorized();
+    }
     throw await parseError(res);
   }
   if (res.status === 204) return undefined as T;
@@ -525,10 +531,13 @@ export const api = {
   catalogCategories: () => request<{ items: string[]; total: number }>('/catalog/categories'),
 
   inventoryStock: () => request<StockResponse>('/inventory/stock'),
-  inventoryLedger: (itemId?: number, limit = 100) =>
-    request<{ items: LedgerRow[] }>(
-      `/inventory/ledger${itemId ? `?item_id=${itemId}` : `?limit=${limit}`}`,
-    ),
+  inventoryLedger: (itemId?: number, limit = 100) => {
+    const qs = new URLSearchParams();
+    if (itemId != null) qs.set('item_id', String(itemId));
+    if (limit != null) qs.set('limit', String(limit));
+    const s = qs.toString();
+    return request<{ items: LedgerRow[] }>(`/inventory/ledger${s ? `?${s}` : ''}`);
+  },
   inventoryMovement: (body: {
     qty_delta: number;
     item_id?: number;

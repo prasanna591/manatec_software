@@ -78,7 +78,44 @@ app = FastAPI(
 
 
 # ---------------------------------------------------------------------------
-# Security headers middleware (applied to every response)
+# Request size limit middleware
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def request_size_middleware(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            size = int(content_length)
+        except ValueError:
+            size = 0
+        if size > settings.max_request_size:
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                content={
+                    "success": False,
+                    "detail": "Request body too large",
+                    "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body exceeds the maximum allowed size.",
+                        "retryable": False,
+                    },
+                    "meta": {
+                        "request_id": getattr(
+                            request.state, "request_id", uuid.uuid4().hex[:12]
+                        ),
+                        "version": "v1",
+                    },
+                },
+            )
+    return await call_next(request)
+
+
+# ---------------------------------------------------------------------------
+# Security headers middleware (applied to every response, including early
+# rejections such as 413 from the size limiter — registered last so it is the
+# outermost layer).
 # ---------------------------------------------------------------------------
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
@@ -118,7 +155,8 @@ async def security_headers_middleware(request: Request, call_next):
 
 
 # ---------------------------------------------------------------------------
-# Request ID + timing middleware
+# Request ID + timing middleware (registered last so it is the outermost layer
+# and every response — including 413s — gets a request id and timing header).
 # ---------------------------------------------------------------------------
 @app.middleware("http")
 async def request_id_middleware(request: Request, call_next):
@@ -142,41 +180,6 @@ async def request_id_middleware(request: Request, call_next):
         },
     )
     return response
-
-
-# ---------------------------------------------------------------------------
-# Request size limit middleware
-# ---------------------------------------------------------------------------
-@app.middleware("http")
-async def request_size_middleware(request: Request, call_next):
-    content_length = request.headers.get("content-length")
-    if content_length is not None:
-        try:
-            size = int(content_length)
-        except ValueError:
-            size = 0
-        if size > settings.max_request_size:
-            from fastapi.responses import JSONResponse
-
-            return JSONResponse(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                content={
-                    "success": False,
-                    "detail": "Request body too large",
-                    "error": {
-                        "code": "PAYLOAD_TOO_LARGE",
-                        "message": "Request body exceeds the maximum allowed size.",
-                        "retryable": False,
-                    },
-                    "meta": {
-                        "request_id": getattr(
-                            request.state, "request_id", uuid.uuid4().hex[:12]
-                        ),
-                        "version": "v1",
-                    },
-                },
-            )
-    return await call_next(request)
 
 
 # ---------------------------------------------------------------------------

@@ -32,7 +32,6 @@ export default function TasksPage() {
   const canAll = user?.permissions.some((p) => p.startsWith('Dashboard:')) ?? false;
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const data = scope === 'all' ? await api.allTasks() : await api.myTasks();
       setTasks(data);
@@ -128,7 +127,7 @@ export default function TasksPage() {
             <Select
               value={scope}
               style={{ width: 140 }}
-              onChange={setScope}
+              onChange={(v) => { setLoading(true); setScope(v); }}
               options={[
                 { value: 'mine', label: 'Mine' },
                 { value: 'all', label: 'Everyone' },
@@ -138,7 +137,7 @@ export default function TasksPage() {
           <Select
             value={statusFilter}
             style={{ width: 140 }}
-            onChange={setStatusFilter}
+            onChange={(v) => { setLoading(true); setStatusFilter(v); }}
             options={[
               { value: 'active', label: 'Active' },
               { value: 'all', label: 'All' },

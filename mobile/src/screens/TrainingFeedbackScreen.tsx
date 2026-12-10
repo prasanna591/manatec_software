@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -185,20 +185,25 @@ export default function TrainingFeedbackScreen() {
   const [submitting, setSubmitting] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState<number | null>(null);
 
-  // Initialize answers map when new pending forms arrive
-  useMemo(() => {
-    const nextForms = new Map<number, TrainingFeedbackPending>();
-    const nextAnswers = new Map<number, Map<string, string | number | boolean>>();
-    for (const f of pending) {
-      nextForms.set(f.form_id, f);
-      const qMap = new Map<string, string | number | boolean>();
-      for (const q of f.questions) {
-        qMap.set(q.id, '');
+  // Keep existing answers when a refetch returns the same pending forms; only
+  // initialize question slots that have not been seen yet.
+  useEffect(() => {
+    setForms(new Map(pending.map((f) => [f.form_id, f])));
+    setAnswers((prev) => {
+      const pendingIds = new Set(pending.map((f) => f.form_id));
+      const next = new Map(prev);
+      for (const id of [...next.keys()]) {
+        if (!pendingIds.has(id)) next.delete(id);
       }
-      nextAnswers.set(f.form_id, qMap);
-    }
-    setForms(nextForms);
-    setAnswers(nextAnswers);
+      for (const f of pending) {
+        const questionAnswers = new Map(next.get(f.form_id) ?? []);
+        for (const q of f.questions) {
+          if (!questionAnswers.has(q.id)) questionAnswers.set(q.id, '');
+        }
+        next.set(f.form_id, questionAnswers);
+      }
+      return next;
+    });
   }, [pending]);
 
   const busy = submitting !== null || submitFeedback.isPending;
@@ -215,12 +220,11 @@ export default function TrainingFeedbackScreen() {
   };
 
   const setAnswer = (formId: number, questionId: string, value: string | number | boolean) => {
-    const formAnswers = answers.get(formId);
-    if (!formAnswers) return;
-    const updated = new Map(formAnswers);
-    updated.set(questionId, value);
-    answers.set(formId, updated);
-    setAnswers(new Map(answers));
+    setAnswers((prev) => {
+      const formAnswers = new Map(prev.get(formId) ?? []);
+      formAnswers.set(questionId, value);
+      return new Map(prev).set(formId, formAnswers);
+    });
   };
 
   const isFormComplete = (f: TrainingFeedbackPending): boolean => {

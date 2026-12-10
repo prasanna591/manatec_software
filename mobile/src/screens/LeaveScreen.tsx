@@ -25,7 +25,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
-import { colors, spacing, typography } from '../theme';
+import { colors, formWidth, isValidIsoDate, spacing, todayIso, typography } from '../theme';
 
 const TYPES = [
   { type: 'casual', label: 'Casual' },
@@ -59,11 +59,6 @@ interface Form {
   reason: string;
 }
 
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function shortDate(iso: string): string {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return iso;
@@ -79,6 +74,7 @@ function workingDaysBetween(
   to: string,
   holidays: Set<string>,
 ): { days: number; skipped: number } | null {
+  if (!isValidIsoDate(from) || !isValidIsoDate(to)) return null;
   const f = new Date(`${from}T00:00:00`);
   const t = new Date(`${to}T00:00:00`);
   if (Number.isNaN(f.getTime()) || Number.isNaN(t.getTime()) || t < f) return null;
@@ -98,7 +94,7 @@ export default function LeaveScreen() {
   const balancesQuery = useLeaveBalances();
   const mineQuery = useLeaveMy();
   const approvalsQuery = useLeaveApprovals();
-  const year = new Date().getFullYear();
+  const year = Number(todayIso().slice(0, 4));
   const holidaysQuery = useHolidays(year);
 
   const applyLeave = useLeaveApply();
@@ -416,7 +412,7 @@ const styles = StyleSheet.create({
   holidayName: { ...typography.body, fontWeight: '600' },
   holidayDate: { ...typography.caption, color: colors.textLight },
   cta: { marginTop: spacing.lg },
-  form: { marginTop: spacing.md },
+  form: { ...formWidth, marginTop: spacing.md },
   fieldBlock: { marginBottom: spacing.md },
   reasonInput: { backgroundColor: colors.bgSoft },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },

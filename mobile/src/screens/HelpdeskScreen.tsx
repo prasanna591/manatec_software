@@ -27,7 +27,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
-import { colors, spacing, typography } from '../theme';
+import { colors, formWidth, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
   open: colors.warn,
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xxl },
   cta: { marginBottom: spacing.md },
-  form: { marginBottom: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.md },
   field: { marginBottom: spacing.md },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   card: { marginBottom: spacing.sm },

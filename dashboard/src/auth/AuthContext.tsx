@@ -64,7 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (token || refresh) {
           setAccessToken(token);
           setRefreshToken(refresh);
-          if (cached) setUser(JSON.parse(cached) as UserProfile);
+          if (cached) {
+            try {
+              setUser(JSON.parse(cached) as UserProfile);
+            } catch {
+              window.localStorage.removeItem(USER_KEY);
+            }
+          }
           // `request` transparently renews from the refresh token if the
           // access token is stale, so an expired access token still recovers.
           const fresh = await api.me();
@@ -94,18 +100,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.localStorage.setItem(USER_KEY, JSON.stringify(res.user));
       },
       signOut: async () => {
-        await api.logout(getRefreshToken());
+        const revoke = api.logout(getRefreshToken());
         clearLocal();
         setUser(null);
+        await revoke;
       },
       signOutAll: async () => {
-        try {
-          await api.logoutAll();
-        } catch {
-          // token may already be dead; local clear still applies
-        }
+        const revokeAll = api.logoutAll().catch(() => undefined);
         clearLocal();
         setUser(null);
+        await revokeAll;
       },
     }),
     [user, initializing],

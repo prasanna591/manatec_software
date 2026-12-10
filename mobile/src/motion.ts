@@ -63,7 +63,7 @@ export function usePressFeedback(scaleTo = 0.97) {
         toValue: to,
         duration: 90,
         easing: Easing.out(Easing.quad),
-        useNativeDriver: false,
+        useNativeDriver: Platform.OS !== 'web',
       }).start();
     },
     [progress, reduced],
@@ -113,7 +113,7 @@ export function useEnter(duration = 180) {
       toValue: 1,
       duration,
       easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
+      useNativeDriver: Platform.OS !== 'web',
     });
     animation.start();
     return () => animation.stop();

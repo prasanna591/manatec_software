@@ -35,7 +35,7 @@ import {
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
 import { usePressFeedback } from '../motion';
-import { colors, formatDate, formatDateTime, radius, spacing, typography } from '../theme';
+import { colors, formWidth, formatDate, formatDateTime, isValidIsoDate, radius, spacing, todayIso, typography } from '../theme';
 
 const STATUS_COLOR: Record<VisitStatus, string> = {
   created: colors.muted,
@@ -566,7 +566,7 @@ function RaiseVisitForm({
   const [contact, setContact] = useState('');
   const [purpose, setPurpose] = useState('');
   const [requirement, setRequirement] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayIso());
   const [time, setTime] = useState('10:00');
   const [food, setFood] = useState<Visit['food_arrangement']>('none');
   const [transport, setTransport] = useState(false);
@@ -575,6 +575,10 @@ function RaiseVisitForm({
   const submit = useCallback(async () => {
     if (!name.trim()) {
       onError('Visitor name is required.');
+      return;
+    }
+    if (date && !isValidIsoDate(date)) {
+      onError('Enter the visit date as YYYY-MM-DD.');
       return;
     }
     try {
@@ -713,7 +717,11 @@ function CloseVisitForm({
   const nothingPicked = !OUTCOMES.some((o) => outcomes[o.key]);
   const missingAction = nextAction.trim().length === 0;
   const missingDate = outcomes.outcome_followup && followupDue.trim().length === 0;
-  const invalid = nothingPicked || missingAction || missingDate;
+  const invalidDate =
+    outcomes.outcome_followup &&
+    followupDue.trim().length > 0 &&
+    !isValidIsoDate(followupDue.trim());
+  const invalid = nothingPicked || missingAction || missingDate || invalidDate;
 
   return (
     <View style={styles.closeForm}>
@@ -772,6 +780,9 @@ function CloseVisitForm({
       {touched && missingDate ? (
         <Text style={styles.formError}>A follow-up needs a due date.</Text>
       ) : null}
+      {touched && invalidDate ? (
+        <Text style={styles.formError}>Enter the follow-up date as YYYY-MM-DD.</Text>
+      ) : null}
 
       <View style={styles.actions}>
         <Button
@@ -828,7 +839,7 @@ const styles = StyleSheet.create({
   trackerToggleHit: { minHeight: 36, justifyContent: 'center' },
   trackerToggle: { ...typography.section, flex: 1 },
   trackRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  form: { marginBottom: spacing.lg, gap: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.lg, gap: spacing.md },
   field: { marginBottom: spacing.sm },
   hostRow: {
     flexDirection: 'row',

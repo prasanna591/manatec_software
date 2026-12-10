@@ -17,7 +17,6 @@ export default function QuotesPage() {
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [q, p] = await Promise.all([api.quotes(), api.catalogProducts('', '')]);
       setQuotes(q.items);
@@ -112,7 +111,7 @@ export default function QuotesPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Sales quotes</h2>
         <Space>
-          <a onClick={() => void load()}>
+          <a onClick={() => { setLoading(true); void load(); }}>
             <ReloadOutlined /> Refresh
           </a>
           <Button type="primary" onClick={() => setOpen(true)}>

@@ -30,7 +30,7 @@ import {
   SuccessBanner,
   TextField,
 } from '../components/ui';
-import { colors, formatDate, formatDateTime, spacing, typography } from '../theme';
+import { colors, formWidth, formatDate, formatDateTime, spacing, typography } from '../theme';
 
 const RESULT_COLOR: Record<string, string> = {
   pending: colors.warn,
@@ -673,6 +673,6 @@ const styles = StyleSheet.create({
   warn: { ...typography.caption, color: colors.danger, marginBottom: spacing.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   scopeNote: { ...typography.caption, lineHeight: 17, marginTop: spacing.md },
-  form: { marginBottom: spacing.lg, gap: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.lg, gap: spacing.md },
   field: { marginBottom: spacing.sm },
 });

@@ -20,7 +20,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
-import { colors, formatCurrency, formatDate, spacing, typography } from '../theme';
+import { colors, formWidth, formatCurrency, formatDate, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
   new: colors.info,
@@ -70,16 +70,27 @@ export default function QuotesScreen() {
       setFormError('Choose a product and enter the customer name.');
       return;
     }
+    const qty = Number(form.qty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setFormError('Enter a quantity greater than zero.');
+      return;
+    }
+    const rawPrice = form.price.trim();
+    const unitPrice = rawPrice ? Number(rawPrice) : null;
+    if (unitPrice !== null && (!Number.isFinite(unitPrice) || unitPrice < 0)) {
+      setFormError('Enter a valid unit price, or leave it blank.');
+      return;
+    }
     setBusy(true);
     setFormError(null);
     createQuote.reset();
     try {
       await createQuote.mutateAsync({
         product_id: form.product.id,
-        qty: Number(form.qty) || 1,
+        qty,
         customer_name: form.customer.trim(),
         customer_phone: form.phone.trim() || undefined,
-        unit_price: form.price ? Number(form.price) : null,
+        unit_price: unitPrice,
       });
       setShowForm(false);
       setForm({ product: null, qty: '1', customer: '', phone: '', price: '' });
@@ -269,7 +280,7 @@ const styles = StyleSheet.create({
   bannerWrap: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
   actionBar: { paddingHorizontal: spacing.md, paddingTop: spacing.md },
   list: { padding: spacing.md, paddingBottom: spacing.xxl },
-  form: { marginBottom: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.md },
   field: { flex: 1 },
   prodList: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.md },

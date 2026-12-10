@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -9,36 +18,24 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAuth } from '../auth/AuthContext';
 import { getUnread, subscribeUnread } from '../unread';
 import { ripple } from '../motion';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, layout, radius, spacing, typography } from '../theme';
 import { ErrorBanner } from '../components/ui';
 import LoginScreen from '../screens/LoginScreen';
+import BiometricScreen from '../screens/BiometricScreen';
 import HomeScreen from '../screens/HomeScreen';
 import TasksScreen from '../screens/TasksScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import ServicesScreen from '../screens/ServicesScreen';
 import ProfileScreen from '../screens/ProfileScreen';
-import AttendanceScreen from '../screens/AttendanceScreen';
-import LeaveScreen from '../screens/LeaveScreen';
-import ShiftsScreen from '../screens/ShiftsScreen';
-import HolidaysScreen from '../screens/HolidaysScreen';
-import ExpensesScreen from '../screens/ExpensesScreen';
-import OvertimeScreen from '../screens/OvertimeScreen';
-import HelpdeskScreen from '../screens/HelpdeskScreen';
-import DirectoryScreen from '../screens/DirectoryScreen';
-import GuestScreen from '../screens/GuestScreen';
-import NoticesScreen from '../screens/NoticesScreen';
-import CatalogScreen from '../screens/CatalogScreen';
-import StockScreen from '../screens/StockScreen';
-import ProcurementScreen from '../screens/ProcurementScreen';
-import ProductionScreen from '../screens/ProductionScreen';
-import QuotesScreen from '../screens/QuotesScreen';
-import VisitsScreen from '../screens/VisitsScreen';
-import QualityScreen from '../screens/QualityScreen';
-import MachineShopScreen from '../screens/MachineShopScreen';
-import MaterialRequestsScreen from '../screens/MaterialRequestsScreen';
-import TrainingFeedbackScreen from '../screens/TrainingFeedbackScreen';
+import {
+  SERVICE_ROUTES,
+  SERVICES,
+  type IoniconName,
+  type ServiceRoute,
+} from './services';
+import WebShell from './WebShell';
 
-type IoniconName = keyof typeof Ionicons.glyphMap;
+export type { ServiceRoute } from './services';
 
 const TABS: Record<string, { active: IoniconName; inactive: IoniconName }> = {
   Home: { active: 'home', inactive: 'home-outline' },
@@ -64,63 +61,6 @@ function useUnreadBadge(): number {
   return badge;
 }
 
-/**
- * Every module reachable from the Work tab. Each entry carries the permission
- * the backend enforces, so the list only offers what the role can actually do.
- */
-export const SERVICE_ROUTES = {
-  Attendance: { component: AttendanceScreen, title: 'Attendance' },
-  Leave: { component: LeaveScreen, title: 'Leave' },
-  Shifts: { component: ShiftsScreen, title: 'My shift' },
-  Holidays: { component: HolidaysScreen, title: 'Holiday calendar' },
-  Expenses: { component: ExpensesScreen, title: 'Expense claims' },
-  Overtime: { component: OvertimeScreen, title: 'Overtime' },
-  Helpdesk: { component: HelpdeskScreen, title: 'Helpdesk' },
-  Directory: { component: DirectoryScreen, title: 'Directory' },
-  Visits: { component: VisitsScreen, title: 'Visits' },
-  Guests: { component: GuestScreen, title: 'Guest visits' },
-  Notices: { component: NoticesScreen, title: 'Company notices' },
-  Catalog: { component: CatalogScreen, title: 'Catalogue' },
-  Stock: { component: StockScreen, title: 'Inventory' },
-  Procurement: { component: ProcurementScreen, title: 'Procurement' },
-  Production: { component: ProductionScreen, title: 'Production' },
-  Quality: { component: QualityScreen, title: 'Quality' },
-  Machines: { component: MachineShopScreen, title: 'Machine shop' },
-  MaterialReq: { component: MaterialRequestsScreen, title: 'Material requests' },
-  Quotes: { component: QuotesScreen, title: 'Quotations' },
-  TrainingFeedback: { component: TrainingFeedbackScreen, title: 'Training Feedback' },
-} as const;
-
-export type ServiceRoute = keyof typeof SERVICE_ROUTES;
-
-const SERVICES: {
-  name: ServiceRoute;
-  icon: IoniconName;
-  perm?: string;
-}[] = [
-  { name: 'Attendance', icon: 'finger-print-outline' },
-  { name: 'Leave', icon: 'calendar-outline' },
-  { name: 'Shifts', icon: 'time-outline' },
-  { name: 'Holidays', icon: 'sparkles-outline' },
-  { name: 'Expenses', icon: 'receipt-outline', perm: 'Expenses' },
-  { name: 'Overtime', icon: 'time-outline', perm: 'Overtime' },
-  { name: 'Helpdesk', icon: 'headset-outline', perm: 'Helpdesk' },
-  { name: 'Directory', icon: 'people-outline', perm: 'Directory' },
-  { name: 'Visits', icon: 'walk-outline', perm: 'Visits' },
-  // ServicesScreen lists this under "Gate & security" itself; the entry here only
-  // mounts the screen and keeps it out of reach for other roles.
-  { name: 'Guests', icon: 'people-outline', perm: 'Guests' },
-  { name: 'Notices', icon: 'megaphone-outline', perm: 'Notifications' },
-  { name: 'Catalog', icon: 'pricetags-outline', perm: 'Catalog' },
-  { name: 'Stock', icon: 'cube-outline', perm: 'Inventory' },
-  { name: 'Procurement', icon: 'cart-outline', perm: 'Purchase' },
-  { name: 'Production', icon: 'construct-outline', perm: 'Production' },
-  { name: 'Quality', icon: 'shield-checkmark-outline', perm: 'Quality' },
-  { name: 'Machines', icon: 'hardware-chip-outline', perm: 'Machines' },
-  { name: 'MaterialReq', icon: 'file-tray-stacked-outline', perm: 'MaterialReq' },
-  { name: 'Quotes', icon: 'document-text-outline', perm: 'Quotations' },
-  { name: 'TrainingFeedback', icon: 'chatbubble-outline', perm: 'Training' },
-];
 
 const LOGO = require('../../assets/icon.png');
 
@@ -315,6 +255,43 @@ const linking: LinkingOptions<any> = {
   },
 };
 
+/**
+ * Flat deep-link map for the website shell, where every module is a top-level
+ * screen rather than a child of the Work tab.
+ */
+const webLinking: LinkingOptions<any> = {
+  prefixes: ['manatec://', 'https://manatec.app'],
+  config: {
+    screens: {
+      Home: 'home',
+      Tasks: 'tasks',
+      WorkIndex: 'work',
+      Attendance: 'work/attendance',
+      Leave: 'work/leave',
+      Shifts: 'work/shifts',
+      Holidays: 'work/holidays',
+      Expenses: 'work/expenses',
+      Overtime: 'work/overtime',
+      Helpdesk: 'work/helpdesk',
+      Directory: 'work/directory',
+      Visits: 'work/visits',
+      Guests: 'work/guests',
+      Notices: 'work/notices',
+      Catalog: 'work/catalog',
+      Stock: 'work/inventory',
+      Procurement: 'work/procurement',
+      Production: 'work/production',
+      Quality: 'work/quality',
+      Machines: 'work/machines',
+      MaterialReq: 'work/material-requests',
+      Quotes: 'work/quotes',
+      TrainingFeedback: 'work/training-feedback',
+      Notifications: 'notifications',
+      Profile: 'profile',
+    },
+  },
+};
+
 export default function RootNavigator() {
   const {
     user,
@@ -322,7 +299,10 @@ export default function RootNavigator() {
     authError,
     reconnect,
     signOut,
+    biometricLocked,
   } = useAuth();
+  const { width } = useWindowDimensions();
+  const wideWeb = Platform.OS === 'web' && width >= layout.webBreakpoint;
 
   if (initializing) return <Splash />;
 
@@ -340,13 +320,9 @@ export default function RootNavigator() {
     );
   }
 
-  // Biometric re-auth is an opt-in convenience in Profile/Login, not a login
-  // gate: tokens are restored during bootstrap, and a server-rejected refresh
-  // cannot be revived by a local biometric prompt. Always fall back to password.
-  // LoginScreen is a plain view (no navigation used inside), but it must sit
-  // inside the SafeAreaProvider so the hero / inputs are never hidden behind
-  // the notch or status bar — previously it rendered edge-to-edge and looked
-  // "invisible" on notched devices.
+  // LoginScreen and BiometricScreen are plain views (no navigation inside),
+  // but they must sit inside SafeAreaProvider so the hero and inputs are never
+  // hidden behind the notch or status bar.
   if (!user) {
     return (
       <SafeAreaView style={styles.authShell} edges={['top', 'bottom']}>
@@ -355,11 +331,22 @@ export default function RootNavigator() {
     );
   }
 
+  // The biometric preference is valid for 24 h. Once it lapses (or the app
+  // restarts after that window), unlock with Face ID / fingerprint or fall back
+  // to a password sign-in.
+  if (biometricLocked) {
+    return (
+      <SafeAreaView style={styles.authShell} edges={['top', 'bottom']}>
+        <BiometricScreen />
+      </SafeAreaView>
+    );
+  }
+
   // `linking` owns URL handling; a second raw `Linking` listener would duplicate
   // every navigation and leak because `onReady` never gets a cleanup.
   return (
-    <NavigationContainer linking={linking}>
-      <MainTabs />
+    <NavigationContainer linking={wideWeb ? webLinking : linking}>
+      {wideWeb ? <WebShell /> : <MainTabs />}
     </NavigationContainer>
   );
 }

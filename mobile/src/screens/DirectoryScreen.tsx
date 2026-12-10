@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { useDirectory } from '../api/hooks';
 import type { DirectoryEntry } from '../api/types';
@@ -28,8 +28,10 @@ export default function DirectoryScreen() {
   if (directory.isLoading) return <ScreenSkeleton label="Loading directory" rows={6} />;
 
   return (
-    <ScrollView
+    <FlatList
       style={styles.screen}
+      data={rows}
+      keyExtractor={(entry) => String(entry.employee_id)}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       refreshControl={
@@ -39,32 +41,34 @@ export default function DirectoryScreen() {
           onRefresh={refresh}
         />
       }
-    >
-      {directory.error ? (
-        <ErrorBanner message={directory.error.message} onRetry={refresh} />
-      ) : null}
+      ListHeaderComponent={
+        <>
+          {directory.error ? (
+            <ErrorBanner message={directory.error.message} onRetry={refresh} />
+          ) : null}
 
-      <TextField
-        label="Search people"
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Name, employee code or email"
-        autoCorrect={false}
-        autoCapitalize="none"
-        containerStyle={styles.search}
-      />
+          <TextField
+            label="Search people"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Name, employee code or email"
+            autoCorrect={false}
+            autoCapitalize="none"
+            containerStyle={styles.search}
+          />
 
-      <SectionHeader label={`People · ${rows.length}`} />
-      {rows.length === 0 ? (
+          <SectionHeader label={`People · ${rows.length}`} />
+        </>
+      }
+      ListEmptyComponent={
         <EmptyState
           icon="people-outline"
           title="No matches"
           hint="Try a different name, code or email."
         />
-      ) : (
-        rows.map((entry) => <PersonCard key={entry.employee_id} entry={entry} />)
-      )}
-    </ScrollView>
+      }
+      renderItem={({ item }) => <PersonCard entry={item} />}
+    />
   );
 }
 

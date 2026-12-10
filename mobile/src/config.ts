@@ -25,8 +25,11 @@ export function resolveApiBase(): string {
   const override = process.env.EXPO_PUBLIC_API_URL;
   if (override) {
     const base = override.replace(/\/$/, '');
-    // Production builds must use HTTPS. In dev, HTTP is allowed for LAN testing.
-    if (!__DEV__ && !base.startsWith('https://')) {
+    // Production builds must use HTTPS — except web, which may use a
+    // same-origin relative base (`/api/v1`) served by the web proxy.
+    const sameOriginWeb =
+      Platform.OS === 'web' && base.startsWith('/') && !base.startsWith('//');
+    if (!__DEV__ && !sameOriginWeb && !base.startsWith('https://')) {
       throw new Error(
         'EXPO_PUBLIC_API_URL must use https:// in production builds.',
       );
@@ -34,7 +37,13 @@ export function resolveApiBase(): string {
     return base;
   }
 
-  if (Platform.OS === 'web') return 'https://localhost:8099/api/v1';
+  const protocol = __DEV__ ? 'http' : 'https';
+
+  // Production web is served by `web-mobile/serve.mjs`, which proxies `/api`
+  // to the backend, so a same-origin relative base is correct there.
+  if (Platform.OS === 'web') {
+    return __DEV__ ? 'http://localhost:8099/api/v1' : '/api/v1';
+  }
 
   const host =
     hostFromUri(Constants.expoConfig?.hostUri) ??
@@ -43,7 +52,7 @@ export function resolveApiBase(): string {
     hostFromUri(Constants.experienceUrl);
 
   if (host) {
-    const base = `https://${host}:8099/api/v1`;
+    const base = `${protocol}://${host}:8099/api/v1`;
     if (!__DEV__) {
       console.info(
         '[config] Using HTTPS for production API base: ' + base,
@@ -56,17 +65,18 @@ export function resolveApiBase(): string {
   // for the host machine's loopback, while `127.0.0.1` would be the emulator
   // itself — so prefer the alias there. (Physical devices need `--host lan`
   // or EXPO_PUBLIC_API_URL.)
-  if (Platform.OS === 'android') return 'https://10.0.2.2:8099/api/v1';
+  if (Platform.OS === 'android') return `${protocol}://10.0.2.2:8099/api/v1`;
 
   if (__DEV__) {
     console.warn(
       '[config] Could not derive the dev host from Metro. API requests will go to ' +
-        'https://127.0.0.1:8099/api/v1 and will fail on a physical device. Start the dev server with ' +
-        '`npx expo start --host lan` or set EXPO_PUBLIC_API_URL=https://<your-lan-ip>:8099/api/v1',
+        `${protocol}://127.0.0.1:8099/api/v1 and will fail on a physical device. Start the dev server with ` +
+        '`npx expo start --host lan` or set EXPO_PUBLIC_API_URL=' +
+        `${protocol}://<your-lan-ip>:8099/api/v1`,
     );
   }
 
-  return 'https://127.0.0.1:8099/api/v1';
+  return `${protocol}://127.0.0.1:8099/api/v1`;
 }
 
 export const API_BASE = resolveApiBase();

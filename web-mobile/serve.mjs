@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,12 +22,20 @@ const mime = {
 };
 
 function proxy(req, res) {
-  const target = new URL(req.url, apiOrigin);
+  let target;
+  try {
+    target = new URL(req.url, apiOrigin);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Bad request' }));
+    return;
+  }
+  const client = target.protocol === 'https:' ? https : http;
   const headers = { ...req.headers };
   delete headers.host;
   delete headers.origin;
   delete headers.referer;
-  const upstream = http.request(
+  const upstream = client.request(
     target,
     { method: req.method, headers },
     (upstreamRes) => {
@@ -47,7 +56,14 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad request');
+    return;
+  }
   const resolved = path.resolve(root, `.${pathname}`);
   const safe = resolved.startsWith(root + path.sep) ? resolved : path.join(root, 'index.html');
   let file = safe;

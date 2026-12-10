@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -54,7 +55,9 @@ export function SectionHeader({
 }) {
   return (
     <View style={styles.sectionHeader}>
-      <Text style={typography.overline}>{label}</Text>
+      <Text style={typography.overline} accessibilityRole="header">
+        {label}
+      </Text>
       {action ? (
         <Pressable
           onPress={onAction}
@@ -97,6 +100,7 @@ export function Button({
   accessibilityHint?: string;
 }) {
   const inert = disabled || loading;
+  const [hovered, setHovered] = useState(false);
   const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
   const palette: Record<Variant, { bg: string; fg: string; border: string }> = {
     primary: { bg: colors.primary, fg: '#ffffff', border: colors.primary },
@@ -111,6 +115,8 @@ export function Button({
       onPress={onPress}
       onPressIn={inert ? undefined : onPressIn}
       onPressOut={inert ? undefined : onPressOut}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       disabled={inert}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -122,6 +128,7 @@ export function Button({
         compact && styles.btnCompact,
         { backgroundColor: p.bg, borderColor: p.border },
         variant === 'secondary' && styles.btnSecondary,
+        hovered && !inert && styles.btnHover,
         inert && styles.btnDisabled,
         pressed && !inert && styles.btnPressed,
         style,
@@ -397,13 +404,13 @@ export function Skeleton({
           toValue: 1,
           duration: 700,
           easing: Easing.inOut(Easing.quad),
-          useNativeDriver: false,
+          useNativeDriver: Platform.OS !== 'web',
         }),
         Animated.timing(pulse, {
           toValue: 0.55,
           duration: 700,
           easing: Easing.inOut(Easing.quad),
-          useNativeDriver: false,
+          useNativeDriver: Platform.OS !== 'web',
         }),
       ]),
     );
@@ -657,16 +664,19 @@ export function Chip({
   accessibilityLabel?: string;
 }) {
   const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
+  const [hovered, setHovered] = useState(false);
   return (
     <Pressable
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected: active }}
       {...ripple(active ? '#ffffff' : colors.primary)}
-      style={[styles.chip, active && styles.chipActive]}
+      style={[styles.chip, active && styles.chipActive, hovered && !active && styles.chipHover]}
     >
       <Animated.View style={[animatedStyle, styles.chipInner]}>
         {active && icon ? <View style={styles.chipGlyph}>{icon}</View> : null}
@@ -702,11 +712,14 @@ export function OptionRow({
   style?: StyleProp<ViewStyle>;
 }) {
   const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
+  const [hovered, setHovered] = useState(false);
   return (
     <Pressable
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       accessibilityRole="radio"
       accessibilityLabel={[label, sublabel, trailing].filter(Boolean).join(', ')}
       accessibilityState={{ selected, checked: selected }}
@@ -714,6 +727,7 @@ export function OptionRow({
       style={[
         styles.option,
         selected && styles.optionSelected,
+        hovered && !selected && styles.optionHover,
         style,
       ]}
     >
@@ -891,6 +905,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   btnSecondary: { backgroundColor: colors.card },
+  btnHover: { opacity: 0.9 },
   btnDisabled: { opacity: 0.45 },
   btnPressed: { opacity: 0.75 },
   btnText: { fontSize: 15, fontWeight: '700', letterSpacing: 0.2 },
@@ -1016,6 +1031,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipHover: { backgroundColor: colors.bgSoft },
   chipInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chipGlyph: { marginRight: spacing.xs },
   chipText: { ...typography.caption, fontWeight: '700' },
@@ -1037,6 +1053,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     backgroundColor: colors.primarySoft,
   },
+  optionHover: { backgroundColor: colors.card },
   optionMonogram: { width: 32, height: 32 },
   optionBody: { flex: 1 },
   optionLabel: { ...typography.body, fontWeight: '600' },

@@ -23,7 +23,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
-import { colors, spacing, typography } from '../theme';
+import { colors, formWidth, isValidIsoDate, spacing, todayIso, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
   pending: colors.warn,
@@ -31,11 +31,6 @@ const STATUS_COLOR: Record<string, string> = {
   rejected: colors.danger,
   cancelled: colors.muted,
 };
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function duration(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -88,7 +83,7 @@ export default function OvertimeScreen() {
       setFormError('Enter at least 15 minutes of overtime.');
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) {
+    if (!isValidIsoDate(form.date)) {
       setFormError('Enter the work date as YYYY-MM-DD.');
       return;
     }
@@ -287,7 +282,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: spacing.xxl },
   statRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   cta: { marginBottom: spacing.md },
-  form: { marginBottom: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.md },
   field: { marginBottom: spacing.md },
   card: { marginBottom: spacing.sm },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },

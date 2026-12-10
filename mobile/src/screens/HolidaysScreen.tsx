@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -17,7 +17,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, formWidth, isValidIsoDate, radius, spacing, todayIso, typography } from '../theme';
 
 const KINDS: { value: string; label: string }[] = [
   { value: 'public', label: 'Public' },
@@ -30,11 +30,6 @@ const KIND_COLOR: Record<string, string> = {
   festival: colors.warn,
   optional: colors.muted,
 };
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function monthLabel(iso: string): string {
   const d = new Date(`${iso}T00:00:00`);
@@ -57,7 +52,7 @@ interface Form {
 
 export default function HolidaysScreen() {
   const { can } = useAuth();
-  const thisYear = new Date().getFullYear();
+  const thisYear = Number(todayIso().slice(0, 4));
   const [year, setYear] = useState(thisYear);
   const [form, setForm] = useState<Form | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -69,7 +64,10 @@ export default function HolidaysScreen() {
   const canManage = can('Holidays', 'create') || can('Admin', 'create');
   const canDelete = can('Holidays', 'delete') || can('Admin', 'delete');
 
-  const holidays = query.data ?? [];
+  const holidays = useMemo(
+    () => [...(query.data ?? [])].sort((a, b) => a.date.localeCompare(b.date)),
+    [query.data],
+  );
   const today = todayIso();
 
   const refresh = useCallback(() => void query.refetch(), [query.refetch]);
@@ -77,7 +75,7 @@ export default function HolidaysScreen() {
 
   const submit = useCallback(() => {
     if (!form) return;
-    if (!form.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(form.date)) {
+    if (!form.name.trim() || !isValidIsoDate(form.date)) {
       setFormError('Enter a name and a date (YYYY-MM-DD).');
       return;
     }
@@ -289,7 +287,7 @@ const styles = StyleSheet.create({
   },
   nextTitle: { ...typography.section, marginVertical: 2 },
   cta: { marginBottom: spacing.md },
-  form: { marginBottom: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.md },
   fieldBlock: { marginBottom: spacing.md },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   month: {

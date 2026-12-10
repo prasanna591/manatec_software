@@ -1,29 +1,38 @@
 :root {
-  /* Color System - Single Accent: Industrial Blue */
-  --color-bg: #f8fafc;
+  /* Color System - shared with the mobile app and web shell */
+  --color-bg: #f1f5f9;
   --color-bg-elevated: #ffffff;
-  --color-bg-hover: #f1f5f9;
+  --color-bg-hover: #f8fafc;
   --color-border: #e2e8f0;
   --color-border-strong: #cbd5e1;
   
   --color-text-primary: #0f172a;
   --color-text-secondary: #475569;
-  --color-text-muted: #94a3b8;
+  --color-text-muted: #617187;
   --color-text-inverse: #ffffff;
   
-  --color-accent: #0ea5e9;
-  --color-accent-hover: #0284c7;
-  --color-accent-light: #e0f2fe;
-  --color-accent-muted: #bae6fd;
+  --color-accent: #1d4ed8;
+  --color-accent-hover: #1e3a8a;
+  --color-accent-light: #dbeafe;
+  --color-accent-muted: #bfdbfe;
   
-  --color-success: #10b981;
-  --color-success-light: #d1fae5;
-  --color-warning: #f59e0b;
+  --color-success: #15803d;
+  --color-success-light: #dcfce7;
+  --color-warning: #b45309;
   --color-warning-light: #fef3c7;
-  --color-danger: #ef4444;
+  --color-danger: #ca2323;
   --color-danger-light: #fee2e2;
-  --color-info: #3b82f6;
-  --color-info-light: #dbeafe;
+  --color-info: #0369a1;
+  --color-info-light: #e0f2fe;
+
+  /* Secondary accents used by charts and status rails */
+  --color-violet: #7c3aed;
+  --color-violet-light: #ede9fe;
+  --color-teal: #0b7c72;
+  --color-teal-light: #ccfbf1;
+  --color-orange: #9a3412;
+  --color-pink: #be185d;
+  --color-deep: #172554;
   
   /* Typography */
   --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

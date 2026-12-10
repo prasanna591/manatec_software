@@ -16,7 +16,6 @@ export default function CatalogPage() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [p, cats] = await Promise.all([api.catalogProducts('', ''), api.catalogCategories()]);
       setProducts(p.items);
@@ -37,7 +36,7 @@ export default function CatalogPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Product catalogue</h2>
-        <a onClick={() => void load()}>
+        <a onClick={() => { setLoading(true); void load(); }}>
           <ReloadOutlined /> Refresh
         </a>
       </div>
@@ -161,12 +160,11 @@ function ItemsTab() {
   const { message } = App.useApp();
   const [q, setQ] = useState('');
   const [data, setData] = useState<CatalogItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const r = await api.catalogItems(q);
       setData(r.items);
@@ -211,7 +209,7 @@ function ItemsTab() {
           placeholder="Search item code…"
           allowClear
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => { setLoading(true); setQ(e.target.value); }}
           style={{ maxWidth: 300 }}
         />
         <Button type="primary" onClick={() => setOpen(true)}>
@@ -253,10 +251,9 @@ function SuppliersTab({ onLoaded }: { onLoaded: (rows: Supplier[]) => void }) {
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm();
   const [data, setData] = useState<Supplier[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const r = await api.catalogSuppliers();
       setData(r.items);

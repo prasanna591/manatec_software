@@ -27,7 +27,7 @@ import {
   SuccessBanner,
   TextField,
 } from '../components/ui';
-import { colors, formatDate, spacing, typography } from '../theme';
+import { colors, formWidth, formatDate, spacing, typography } from '../theme';
 
 const STATUS_COLOR: Record<string, string> = {
   open: colors.warn,
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
   lineQty: { ...typography.amount },
   actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   actionBtn: { flex: 1 },
-  form: { marginBottom: spacing.lg, gap: spacing.md },
+  form: { ...formWidth, marginBottom: spacing.lg, gap: spacing.md },
   field: { marginBottom: spacing.sm },
   filters: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   lineEditor: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },

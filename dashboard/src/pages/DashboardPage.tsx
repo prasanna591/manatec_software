@@ -1,11 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
-import { App, Button, Card, Col, Row, Statistic, Table, Tag, Timeline, Tabs } from 'antd';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { App, Button, Card, Col, Empty, Row, Statistic, Table, Tag, Timeline, Tabs } from 'antd';
 import type { TableProps } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import {
+  AlertOutlined,
+  CheckCircleOutlined,
+  CheckSquareOutlined,
+  ClockCircleOutlined,
+  DatabaseOutlined,
+  FolderOpenOutlined,
+  ReloadOutlined,
+  RiseOutlined,
+  ShoppingOutlined,
+  ThunderboltOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 
 import { api } from '../api/client';
 import { isSessionExpired, useAuth } from '../auth/AuthContext';
 import type { Activity, DashboardKpis, DepartmentStatus, EmployeeDashboardStats } from '../api/types';
+
+const CHART_COLORS = [
+  'var(--color-accent)',
+  'var(--color-info)',
+  'var(--color-success)',
+  'var(--color-warning)',
+  'var(--color-danger)',
+  'var(--color-violet)',
+  'var(--color-teal)',
+  'var(--color-pink)',
+];
 
 const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: string; value: number }[]; height?: number; width?: string | number }) => {
   const max = Math.max(...data.map(d => d.value), 1);
@@ -21,8 +44,16 @@ const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: strin
   const gridStyle = { stroke: 'var(--color-bg-hover)', strokeDasharray: '4,4' };
   const labelStyle = { fill: 'var(--color-text-muted)', fontSize: 10 };
   const valueStyle = { fill: 'var(--color-text-primary)', fontSize: 11, fontWeight: 600 };
+  const viewWidth = svgWidth + leftPad;
   return (
-    <svg width={svgWidth + leftPad} height={height} style={{ display: 'block', overflow: 'visible' }} role="img" aria-label="Bar chart">
+    <svg
+      viewBox={`0 0 ${viewWidth} ${height}`}
+      width="100%"
+      height={height}
+      style={{ display: 'block', maxWidth: viewWidth, overflow: 'visible' }}
+      role="img"
+      aria-label="Bar chart"
+    >
       <line x1={leftPad} y1={topPad} x2={leftPad} y2={height - bottomPad} style={axisStyle} />
       <line x1={leftPad} y1={height - bottomPad} x2={svgWidth + leftPad} y2={height - bottomPad} style={axisStyle} />
       {[0, 0.25, 0.5, 0.75, 1].map(frac => (
@@ -51,6 +82,9 @@ const BarChart = ({ data, height = 200, width = '100%' }: { data: { label: strin
 
 const PieChart = ({ data, size = 200 }: { data: { label: string; value: number; color: string }[]; size?: number }) => {
   const total = data.reduce((s, d) => s + d.value, 0);
+  if (total <= 0) {
+    return <div style={{ padding: 24, fontSize: 12, color: 'var(--color-text-muted)' }}>No data available.</div>;
+  }
   const radius = size / 2 - 20;
   const center = size / 2;
   const slices = data.reduce((acc, d) => {
@@ -96,7 +130,14 @@ const LineChart = ({ data, height = 200, width = '100%' }: { data: { x: string; 
     return `${x},${y}`;
   }).join(' ');
   return (
-    <svg width={svgWidth} height={height} role="img" aria-label="Line chart">
+    <svg
+      viewBox={`0 0 ${svgWidth} ${height}`}
+      width="100%"
+      height={height}
+      style={{ display: 'block', maxWidth: svgWidth }}
+      role="img"
+      aria-label="Line chart"
+    >
       {[0, 0.25, 0.5, 0.75, 1].map(frac => (
         <line key={frac} x1={leftPad} y1={topPad + chartHeight * frac} x2={leftPad + chartWidth} y2={topPad + chartHeight * frac} style={gridStyle} />
       ))}
@@ -132,7 +173,6 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [kpis, depts, acts, emp] = await Promise.all([
         api.dashboardOverview(),
@@ -166,65 +206,145 @@ export default function DashboardPage() {
       dataIndex: 'status',
       width: 120,
       render: (s: DepartmentStatus['status']) =>
-        s === 'attention' ? <Tag color="red">Attention</Tag> : <Tag color="green">Normal</Tag>,
+        s === 'attention' ? (
+          <Tag color="error" icon={<WarningOutlined />}>
+            Attention
+          </Tag>
+        ) : (
+          <Tag color="success" icon={<CheckCircleOutlined />}>
+            Normal
+          </Tag>
+        ),
+    },
+  ];
+
+  const onTimePct =
+    kpis && kpis.orders
+      ? Math.round(((kpis.orders - (kpis.delayed_orders ?? 0)) / kpis.orders) * 100)
+      : 0;
+
+  const kpiCards: {
+    title: string;
+    value: number;
+    icon: ReactNode;
+    color: string;
+    bg: string;
+    suffix?: string;
+    precision?: number;
+  }[] = [
+    {
+      title: 'Total orders',
+      value: kpis?.orders ?? 0,
+      icon: <ShoppingOutlined />,
+      color: 'var(--color-accent)',
+      bg: 'var(--color-accent-light)',
+    },
+    {
+      title: 'Open orders',
+      value: kpis?.orders_open ?? 0,
+      icon: <FolderOpenOutlined />,
+      color: 'var(--color-info)',
+      bg: 'var(--color-info-light)',
+    },
+    {
+      title: 'Production',
+      value: kpis?.production_pct ?? 0,
+      suffix: '%',
+      precision: 1,
+      icon: <ThunderboltOutlined />,
+      color: 'var(--color-success)',
+      bg: 'var(--color-success-light)',
+    },
+    {
+      title: 'Inventory health',
+      value: kpis?.inventory_pct ?? 0,
+      suffix: '%',
+      precision: 1,
+      icon: <DatabaseOutlined />,
+      color: 'var(--color-violet)',
+      bg: 'var(--color-violet-light)',
+    },
+    {
+      title: 'Delayed orders',
+      value: kpis?.delayed_orders ?? 0,
+      icon: <ClockCircleOutlined />,
+      color: 'var(--color-danger)',
+      bg: 'var(--color-danger-light)',
+    },
+    {
+      title: 'Material alerts',
+      value: kpis?.material_alerts ?? 0,
+      icon: <AlertOutlined />,
+      color: 'var(--color-warning)',
+      bg: 'var(--color-warning-light)',
+    },
+    {
+      title: 'Open tasks',
+      value: kpis?.pending_tasks ?? 0,
+      icon: <CheckSquareOutlined />,
+      color: 'var(--color-teal)',
+      bg: 'var(--color-teal-light)',
+    },
+    {
+      title: 'On-time delivery',
+      value: onTimePct,
+      suffix: '%',
+      icon: <RiseOutlined />,
+      color: 'var(--color-success)',
+      bg: 'var(--color-success-light)',
+    },
+  ];
+
+  const orderStatusRows = [
+    { label: 'Open', value: kpis?.orders_open ?? 0, color: 'var(--color-accent)' },
+    { label: 'Delayed', value: kpis?.delayed_orders ?? 0, color: 'var(--color-danger)' },
+    {
+      label: 'Closed',
+      value: Math.max(
+        (kpis?.orders ?? 0) - (kpis?.orders_open ?? 0) - (kpis?.delayed_orders ?? 0),
+        0,
+      ),
+      color: 'var(--color-success)',
     },
   ];
 
   return (
     <div>
-      <Row justify="space-between" align="middle" style={{ marginBottom: 20 }}>
-        <h2 style={{ margin: 0, color: 'var(--color-text-primary)' }}>Operations overview</h2>
-        <Button onClick={() => void load()} icon={<ReloadOutlined />} size="small">
+      <div className="page-heading">
+        <div>
+          <h2>Operations overview</h2>
+          <p>Live production, inventory and workforce snapshot.</p>
+        </div>
+        <Button onClick={() => { setLoading(true); void load(); }} icon={<ReloadOutlined />} loading={loading}>
           Refresh
         </Button>
-      </Row>
+      </div>
 
       <Row gutter={[16, 16]}>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Total orders" value={kpis?.orders ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Open orders" value={kpis?.orders_open ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Production" value={kpis?.production_pct ?? 0} suffix="%" precision={1} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Inventory health" value={kpis?.inventory_pct ?? 0} suffix="%" precision={1} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Delayed orders" value={kpis?.delayed_orders ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Material alerts" value={kpis?.material_alerts ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic title="Open tasks" value={kpis?.pending_tasks ?? 0} />
-          </Card>
-        </Col>
-        <Col xs={12} md={6} lg={3}>
-          <Card loading={loading} styles={{ body: { textAlign: 'center' } }}>
-            <Statistic
-              title="On-time delivery"
-              value={kpis && kpis.orders ? Math.round(((kpis.orders - (kpis.delayed_orders ?? 0)) / kpis.orders) * 100) : 0}
-              suffix="%"
-              precision={1}
-            />
-          </Card>
-        </Col>
+        {kpiCards.map((card) => (
+          <Col key={card.title} xs={12} md={8} xl={6}>
+            <Card
+              loading={loading}
+              className="kpi-card"
+              styles={{ body: { textAlign: 'center', height: '100%' } }}
+            >
+              <div className="kpi-icon" style={{ background: card.bg, color: card.color }}>
+                {card.icon}
+              </div>
+              <Statistic
+                title={card.title}
+                value={card.value}
+                suffix={card.suffix}
+                precision={card.precision}
+                valueStyle={{
+                  fontSize: 22,
+                  fontWeight: 700,
+                  color: 'var(--color-text-primary)',
+                }}
+              />
+            </Card>
+          </Col>
+        ))}
       </Row>
 
       <Card title="Department status" style={{ marginTop: 16 }}>
@@ -235,10 +355,15 @@ export default function DashboardPage() {
           loading={loading}
           pagination={false}
           size="middle"
+          scroll={{ x: 560 }}
+          locale={{ emptyText: 'No departments' }}
         />
       </Card>
 
       <Card title="Recent activity" style={{ marginTop: 16 }}>
+        {activities.length === 0 ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No recent activity" />
+        ) : (
         <Timeline
           items={activities.map((a) => ({
             children: (
@@ -246,12 +371,13 @@ export default function DashboardPage() {
                 <strong>{a.actor}</strong> {a.action} {a.entity_type}
                 {a.entity_ref ? ` · ${a.entity_ref}` : ''}
                 <div style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>
-                  {new Date(a.at).toLocaleString()}
+                  {new Date(a.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                 </div>
               </>
             ),
           }))}
         />
+        )}
       </Card>
 
       {employeeStats && (
@@ -284,18 +410,27 @@ export default function DashboardPage() {
                   <div style={{ paddingTop: 16, display: 'flex', justifyContent: 'center', gap: 32, flexWrap: 'wrap' }}>
                     <div style={{ textAlign: 'center' }}>
                       <PieChart
-                        data={employeeStats.by_role.map((r) => ({
+                        data={employeeStats.by_role.map((r, i) => ({
                           label: r.role_code,
                           value: r.count,
-                          color: 'var(--color-accent)',
+                          color: CHART_COLORS[i % CHART_COLORS.length],
                         }))}
                         size={260}
                       />
                     </div>
-                    <div style={{ maxWidth: 280 }}>
-                      {employeeStats.by_role.map(r => (
-                        <div key={r.role_code} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                          <span style={{ color: 'var(--color-text-primary)' }}>{r.role_name} ({r.role_code})</span>
+                    <div style={{ maxWidth: 320, minWidth: 220 }}>
+                      {employeeStats.by_role.map((r, i) => (
+                        <div
+                          key={r.role_code}
+                          style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}
+                        >
+                          <span
+                            className="chart-swatch"
+                            style={{ background: CHART_COLORS[i % CHART_COLORS.length] }}
+                          />
+                          <span style={{ color: 'var(--color-text-primary)', flex: 1 }}>
+                            {r.role_name} ({r.role_code})
+                          </span>
                           <strong>{r.count}</strong>
                         </div>
                       ))}
@@ -332,20 +467,30 @@ export default function DashboardPage() {
 
       {kpis && (
         <Card title="Order status" style={{ marginTop: 16 }}>
-          <Row gutter={[16, 16]}>
+          <Row gutter={[24, 16]} align="middle">
             <Col xs={24} md={12}>
-              <div style={{ textAlign: 'center', paddingTop: 8 }}>
-                <PieChart
-                  size={260}
-                  data={[
-                    { label: 'Open', value: kpis.orders_open ?? 0, color: 'var(--color-accent)' },
-                    { label: 'Delayed', value: kpis.delayed_orders ?? 0, color: 'var(--color-danger)' },
-                    { label: 'Closed', value: Math.max((kpis.orders ?? 0) - (kpis.orders_open ?? 0) - (kpis.delayed_orders ?? 0), 0), color: 'var(--color-success)' },
-                  ]}
-                />
-                <div style={{ marginTop: 12, fontSize: 12, color: 'var(--color-text-muted)' }}>
-                  Total orders: {kpis.orders}
-                </div>
+              <div style={{ textAlign: 'center' }}>
+                <PieChart size={260} data={orderStatusRows} />
+              </div>
+            </Col>
+            <Col xs={24} md={12}>
+              <div className="chart-legend" style={{ flexDirection: 'column' }}>
+                {orderStatusRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="chart-legend-item"
+                    style={{ justifyContent: 'space-between', width: '100%' }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="chart-swatch" style={{ background: row.color }} />
+                      {row.label}
+                    </span>
+                    <strong>{row.value}</strong>
+                  </div>
+                ))}
+              </div>
+              <div style={{ marginTop: 12, fontSize: 12, color: 'var(--color-text-muted)' }}>
+                Total orders: {kpis.orders}
               </div>
             </Col>
           </Row>

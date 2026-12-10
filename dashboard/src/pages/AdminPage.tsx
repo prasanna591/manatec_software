@@ -107,7 +107,6 @@ export default function AdminPage() {
   }, [departments]);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [d, e, r, u] = await Promise.all([api.departments(), api.employees(), api.roles(), api.users()]);
       setDepartments(d);

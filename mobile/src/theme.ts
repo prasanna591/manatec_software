@@ -56,6 +56,22 @@ export const spacing = {
   xxl: 32,
 } as const;
 
+/** Shared layout scale: one source for the web breakpoint and shell widths. */
+export const layout = {
+  webBreakpoint: 900,
+  sidebar: 268,
+  contentMax: 1180,
+  pagePad: spacing.xl,
+  topbarMinHeight: 66,
+} as const;
+
+/** Long forms stay readable on tablets/desktop instead of stretching edge to edge. */
+export const formWidth = {
+  width: '100%',
+  maxWidth: 840,
+  alignSelf: 'center',
+} as const;
+
 /**
  * Corner-radius scale. One scale, with one documented rule:
  * - `lg`  (14)  — cards, stat tiles, large containers
@@ -210,6 +226,30 @@ export function formatCurrency(value: number): string {
 export const NOT_SET = 'Not set';
 
 const IST_ZONE = 'Asia/Kolkata';
+
+/**
+ * The plant's calendar date (`YYYY-MM-DD`) in Asia/Kolkata, regardless of the
+ * device timezone. Forms must use this for "today" defaults: a tablet set to
+ * UTC would otherwise pick yesterday between 00:00 and 05:30 IST.
+ */
+export function todayIso(now: Date = new Date()): string {
+  // Asia/Kolkata is a fixed UTC+05:30 offset (no DST), so shifting the instant
+  // and reading UTC parts is exact without an Intl timezone database.
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-${String(ist.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** True only for a real calendar date in `YYYY-MM-DD` form (rejects 2026-02-30). */
+export function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
 
 /**
  * The backend stores every datetime as UTC but SQLite drops the offset, so

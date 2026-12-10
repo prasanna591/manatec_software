@@ -37,7 +37,7 @@ import {
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, formWidth, isValidIsoDate, radius, spacing, todayIso, typography } from '../theme';
 
 const STATUS_COLOR: Record<AttendanceStatus, string> = {
   absent: colors.danger,
@@ -81,20 +81,22 @@ function hhmm(iso: string | null | undefined): string {
 }
 
 function formatDay(iso: string): string {
-  const d = new Date(iso);
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso);
+  const normalized = hasTz || !iso.includes('T') ? iso : `${iso}Z`;
+  const d = new Date(normalized);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+  return d.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
 }
 
 function hoursLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
-
-function todayIso(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 interface RegForm {
@@ -170,6 +172,10 @@ export default function AttendanceScreen() {
 
   const submitReg = useCallback(() => {
     if (!form) return;
+    if (!isValidIsoDate(form.date)) {
+      setFormError('Enter the work date as YYYY-MM-DD.');
+      return;
+    }
     if (!form.check_in && !form.check_out) {
       setFormError('Enter a corrected check-in or check-out time.');
       return;
@@ -234,7 +240,7 @@ export default function AttendanceScreen() {
             <View style={styles.heroTop}>
               <View style={styles.flex}>
                 <Text style={styles.heroDate}>
-                  {formatDay(today?.work_date ?? new Date().toISOString())}
+                  {formatDay(today?.work_date ?? todayIso())}
                 </Text>
                 <Text style={typography.caption}>
                   {today?.shift_name
@@ -306,6 +312,8 @@ export default function AttendanceScreen() {
               }}
               style={styles.regLink}
               accessibilityRole="button"
+              accessibilityLabel={form ? 'Close correction form' : 'Request attendance correction'}
+              accessibilityState={{ expanded: !!form }}
             >
               <Ionicons name="create-outline" size={15} color="#ffffff" />
               <Text style={styles.regLinkText}>
@@ -519,6 +527,8 @@ function RosterCard({ roster }: { roster: Roster }) {
         onPress={() => setCollapsed((c) => !c)}
         style={styles.rosterHead}
         accessibilityRole="button"
+        accessibilityLabel={`Team roster, ${roster.rows.length} staff`}
+        accessibilityState={{ expanded: !collapsed }}
       >
         <View style={styles.flex}>
           <Text style={styles.cardTitle}>Team roster</Text>
@@ -605,7 +615,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   regLinkText: { ...typography.caption, color: '#ffffff', fontWeight: '700' },
-  form: { marginTop: spacing.md },
+  form: { ...formWidth, marginTop: spacing.md },
   fieldBlock: { marginBottom: spacing.md },
   dateRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   dateField: { flex: 1 },

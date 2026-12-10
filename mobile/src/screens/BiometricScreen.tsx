@@ -20,7 +20,6 @@ const LOGO = require('../../assets/icon.png');
 
 export default function BiometricScreen() {
   const {
-    user,
     authenticateWithBiometrics,
     biometricAvailable,
     invalidate,
@@ -42,9 +41,6 @@ export default function BiometricScreen() {
       setAuthenticating(false);
     }
   }, [authenticateWithBiometrics]);
-
-  // A successfully restored session should not re-render this screen.
-  if (user) return null;
 
   return (
     <View style={styles.root}>
