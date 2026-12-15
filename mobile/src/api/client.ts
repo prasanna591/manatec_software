@@ -1,51 +1,32 @@
+import { Platform } from 'react-native';
 import { API_BASE } from '../config';
+
+export const IS_WEB = Platform.OS === 'web';
 import type {
   Activity,
   AttendanceRegularization,
   AttendanceRow,
   AttendanceSummary,
-  BuyList,
-  CatalogProduct,
   CompanyNotice,
   DashboardEmployees,
   DashboardOverview,
   DepartmentStatus,
   DirectoryEntry,
-  DowntimeAnalytics,
   ExpenseClaim,
   FeedbackQuestion,
   GuestVisit,
   HelpdeskTicket,
   Holiday,
-  Inspection,
-  InspectionKind,
   LeaveBalanceItem,
   LeaveRequest,
-  LedgerRow,
   LoginResponse,
-  Machine,
-  MachineStatus,
-  MachineSummary,
-  MaterialRequest,
-  MaterialRequestCreateBody,
   MySchedule,
-  Ncr,
-  NcrStatus,
   Notification,
   OvertimeRequest,
-  PoReceiptLine,
-  PoReceiveResult,
-  ProductionOrder,
-  PurchaseOrder,
-  PurchaseRequisition,
-  QualitySummary,
-  Quote,
   RegularizationsResponse,
   Roster,
   SearchResponse,
   SessionInfo,
-  StockBalance,
-  StockResponse,
   Task,
   TaskStatus,
   TrainingFeedbackForm,
@@ -59,7 +40,6 @@ import type {
   VisitCreateBody,
   VisitStatus,
   VisitSummary,
-  WorkflowTransition,
 } from './types';
 
 /** Stable error codes from backend/app/errors.py (AGENT.md §6). */
@@ -520,117 +500,7 @@ export const api = {
   postNotice: (body: { title: string; body: string }) =>
     request<CompanyNotice>('/announcements', { method: 'POST', body: JSON.stringify(body) }),
 
-  // ── Department modules ───────────────────────────────────────────────────
-  catalogProducts: (q = '', category = '') => {
-    const qs = new URLSearchParams();
-    if (q) qs.set('q', q);
-    if (category) qs.set('category', category);
-    const s = qs.toString();
-    return request<{ items: CatalogProduct[]; total: number }>(`/catalog/products${s ? `?${s}` : ''}`);
-  },
-  catalogCategories: () => request<{ items: string[]; total: number }>('/catalog/categories'),
 
-  inventoryStock: () => request<StockResponse>('/inventory/stock'),
-  inventoryLedger: (itemId?: number, limit = 100) => {
-    const qs = new URLSearchParams();
-    if (itemId != null) qs.set('item_id', String(itemId));
-    if (limit != null) qs.set('limit', String(limit));
-    const s = qs.toString();
-    return request<{ items: LedgerRow[] }>(`/inventory/ledger${s ? `?${s}` : ''}`);
-  },
-  inventoryMovement: (body: {
-    qty_delta: number;
-    item_id?: number;
-    item_code?: string;
-    note?: string;
-    trans_type?: string;
-  }) =>
-    request<{ ok: boolean; item_id: number; on_hand: number }>('/inventory/movement', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-
-  buyList: (product_id: number, qty: number) =>
-    request<BuyList>('/procurement/buy-list', { method: 'POST', body: JSON.stringify({ product_id, qty }) }),
-  purchaseOrders: () => request<{ items: PurchaseOrder[] }>('/procurement/purchase-orders'),
-  purchaseOrder: (id: number) => request<PurchaseOrder>(`/procurement/purchase-orders/${id}`),
-  createPurchaseOrder: (body: {
-    supplier_id: number;
-    lines: { item_id: number; qty: number; unit_price?: number | null }[];
-    note?: string;
-  }) =>
-    request<PurchaseOrder>('/procurement/purchase-orders', { method: 'POST', body: JSON.stringify(body) }),
-  issuePurchaseOrder: (id: number) => request<PurchaseOrder>(`/procurement/purchase-orders/${id}/issue`, { method: 'POST' }),
-  receivePurchaseOrder: (id: number, lines: PoReceiptLine[]) =>
-    request<PoReceiveResult>(`/procurement/purchase-orders/${id}/receive`, {
-      method: 'POST',
-      body: JSON.stringify({ lines }),
-    }),
-  cancelPurchaseOrder: (id: number) =>
-    request<{ ok: boolean; status: string }>(`/procurement/purchase-orders/${id}/cancel`, { method: 'POST' }),
-
-  // Purchase Requisitions
-  purchaseRequisitions: (status?: string) => {
-    const qs = new URLSearchParams();
-    if (status) qs.set('status', status);
-    const s = qs.toString();
-    return request<{ items: PurchaseRequisition[] }>(`/procurement/purchase-requisitions${s ? `?${s}` : ''}`);
-  },
-  purchaseRequisition: (id: number) =>
-    request<PurchaseRequisition>(`/procurement/purchase-requisitions/${id}`),
-  submitPurchaseRequisition: (id: number, note = '') =>
-    request<PurchaseRequisition>(`/procurement/purchase-requisitions/${id}/submit`, {
-      method: 'POST',
-      body: JSON.stringify({ note }),
-    }),
-  approvePurchaseRequisition: (id: number, note = '') =>
-    request<PurchaseRequisition>(`/procurement/purchase-requisitions/${id}/approve`, {
-      method: 'POST',
-      body: JSON.stringify({ note }),
-    }),
-  createPoFromPr: (
-    id: number,
-    body: {
-      supplier_id: number;
-      lines: { item_id: number; qty: number; unit_price?: number | null }[];
-      note?: string;
-    },
-  ) =>
-    request<PurchaseOrder>(`/procurement/purchase-requisitions/${id}/create-po`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-
-  productionOrders: () => request<{ items: ProductionOrder[] }>('/production/orders'),
-  createProductionOrder: (body: { product_id: number; qty: number; due_date?: string }) =>
-    request<ProductionOrder>('/production/orders', { method: 'POST', body: JSON.stringify(body) }),
-  releaseProductionOrder: (id: number) =>
-    request<{ ok: boolean; status: string }>(`/production/orders/${id}/release`, { method: 'POST' }),
-  issueProductionMaterial: (id: number) =>
-    request<{ ok: boolean; issued: unknown[] }>(`/production/orders/${id}/issue-material`, { method: 'POST' }),
-  setProductionStatus: (id: number, status: string) =>
-    request<{ ok: boolean; status: string }>(`/production/orders/${id}/status`, {
-      method: 'POST',
-      body: JSON.stringify({ status }),
-    }),
-  productionTransitions: (id: number) =>
-    request<{ current: string; status: string; valid_transitions: WorkflowTransition[] }>(
-      `/production/orders/${id}/transitions`,
-    ),
-
-  quotes: () => request<{ items: Quote[] }>('/quotes'),
-  createQuote: (body: {
-    product_id: number;
-    qty: number;
-    customer_name: string;
-    customer_phone?: string;
-    unit_price?: number | null;
-    notes?: string;
-  }) => request<Quote>('/quotes', { method: 'POST', body: JSON.stringify(body) }),
-  confirmQuote: (id: number) =>
-    request<{ quote_id: number; order_no: string; order_id: number }>(`/quotes/${id}/confirm`, {
-      method: 'POST',
-    }),
 
   // ── COMMON · visits (any employee may raise one) ──────────────────────
   visits: (params: { status?: string; visit_type?: string; scope?: 'open' | 'mine' | 'all' } = {}) => {
@@ -671,97 +541,7 @@ export const api = {
   ) =>
     request<Visit>(`/visits/${id}/location`, { method: 'POST', body: JSON.stringify(body) }),
 
-  // ── QUALITY · inspections + NCR ───────────────────────────────────────
-  qualitySummary: () => request<QualitySummary>('/quality/summary'),
 
-  inspections: (params: { kind?: InspectionKind; result?: string } = {}) => {
-    const qs = new URLSearchParams();
-    if (params.kind) qs.set('kind', params.kind);
-    if (params.result) qs.set('result', params.result);
-    const s = qs.toString();
-    return request<Inspection[]>(`/quality/inspections${s ? `?${s}` : ''}`);
-  },
-
-  createInspection: (body: {
-    kind: InspectionKind;
-    ref_type?: string;
-    ref_no?: string;
-    product_name?: string;
-    serial_no?: string;
-    qty?: number;
-    severity?: 'minor' | 'major' | 'critical';
-  }) => request<Inspection>('/quality/inspections', { method: 'POST', body: JSON.stringify(body) }),
-
-  submitInspection: (
-    id: number,
-    body: {
-      result: 'pass' | 'fail' | 'rework';
-      checklist: { key: string; result: 'pass' | 'fail' | 'na'; remark?: string }[];
-      remarks?: string;
-      ncr_title?: string;
-      ncr_issue?: string;
-      assigned_to?: number | null;
-      department_id?: number | null;
-      due_date?: string | null;
-    },
-  ) => request<Inspection>(`/quality/inspections/${id}/submit`, { method: 'POST', body: JSON.stringify(body) }),
-
-  ncrs: (params: { status?: NcrStatus; mine?: boolean } = {}) => {
-    const qs = new URLSearchParams();
-    if (params.status) qs.set('status_filter', params.status);
-    if (params.mine) qs.set('mine', 'true');
-    const s = qs.toString();
-    return request<Ncr[]>(`/quality/ncrs${s ? `?${s}` : ''}`);
-  },
-
-  ncr: (id: number) => request<Ncr>(`/quality/ncrs/${id}`),
-
-  advanceNcr: (
-    id: number,
-    body: { status: NcrStatus; root_cause?: string; corrective_action?: string; preventive_action?: string; verification?: string },
-  ) => request<Ncr>(`/quality/ncrs/${id}/stage`, { method: 'POST', body: JSON.stringify(body) }),
-
-  // ── MACHINES · machine shop ───────────────────────────────────────────
-  machines: (workCenter?: string) =>
-    request<Machine[]>(`/machines${workCenter ? `?work_center=${encodeURIComponent(workCenter)}` : ''}`),
-
-  workCenters: () => request<string[]>('/machines/work-centers'),
-
-  machineSummary: () => request<MachineSummary>('/machines/summary'),
-
-  downtimeAnalytics: (days = 30) => request<DowntimeAnalytics>(`/machines/downtime?days=${days}`),
-
-  setMachineStatus: (id: number, status: MachineStatus, note = '') =>
-    request<Machine>(`/machines/${id}/status`, { method: 'POST', body: JSON.stringify({ status, note }) }),
-
-  assignMachineJob: (
-    id: number,
-    body: { job_ref: string; part_no?: string; operator_name?: string; est_minutes?: number | null },
-  ) => request<Machine>(`/machines/${id}/job`, { method: 'POST', body: JSON.stringify(body) }),
-
-  reportDowntime: (id: number, reason: string, note = '') =>
-    request<Machine>(`/machines/${id}/downtime`, { method: 'POST', body: JSON.stringify({ reason, note }) }),
-
-  resolveDowntime: (stopId: number, body: { resolution: string; minutes?: number | null; restart_job?: boolean }) =>
-    request<Machine>(`/machines/downtime/${stopId}/resolve`, { method: 'POST', body: JSON.stringify(body) }),
-
-  // ── STORES · material requests (Production → Stores) ───────────────────
-  materialRequests: () => request<MaterialRequest[]>('/stores/material-requests'),
-
-  createMaterialRequest: (body: MaterialRequestCreateBody) =>
-    request<MaterialRequest>('/stores/material-requests', { method: 'POST', body: JSON.stringify(body) }),
-
-  fulfilMaterialRequest: (id: number, warehouse = 'MAIN') =>
-    request<MaterialRequest>(`/stores/material-requests/${id}/fulfil`, {
-      method: 'POST',
-      body: JSON.stringify({ warehouse }),
-    }),
-
-  cancelMaterialRequest: (id: number) =>
-    request<MaterialRequest>(`/stores/material-requests/${id}/cancel`, { method: 'POST' }),
-
-  /** Free-text item search. Requires `Inventory:view`, so this is stores-side only. */
-  stockSearch: (q: string) => request<StockBalance[]>(`/stores/stock?q=${encodeURIComponent(q)}`),
 
   search: (query: string) => {
     const q = new URLSearchParams({ q: query });

@@ -6,24 +6,24 @@ const userWith = (permissions: string[]): UserProfile =>
 
 describe('can', () => {
   it('grants an exact Module:action', () => {
-    const u = userWith(['Quality:view', 'Quality:edit']);
-    expect(can(u, 'Quality', 'view')).toBe(true);
-    expect(can(u, 'Quality', 'edit')).toBe(true);
+    const u = userWith(['Reports:view', 'Reports:edit']);
+    expect(can(u, 'Reports', 'view')).toBe(true);
+    expect(can(u, 'Reports', 'edit')).toBe(true);
   });
 
   it('denies a different module or action', () => {
-    const u = userWith(['Quality:view']);
-    expect(can(u, 'Quality', 'edit')).toBe(false);
-    expect(can(u, 'Inventory', 'view')).toBe(false);
+    const u = userWith(['Reports:view']);
+    expect(can(u, 'Reports', 'edit')).toBe(false);
+    expect(can(u, 'Admin', 'view')).toBe(false);
   });
 
   it('is false for a null user', () => {
-    expect(can(null, 'Quality', 'view')).toBe(false);
+    expect(can(null, 'Reports', 'view')).toBe(false);
   });
 
   it('does not treat a module prefix as a grant', () => {
-    // "Quality" alone must not satisfy "Quality:view".
-    expect(can(userWith(['Quality']), 'Quality', 'view')).toBe(false);
+    // "Reports" alone must not satisfy "Reports:view".
+    expect(can(userWith(['Reports']), 'Reports', 'view')).toBe(false);
   });
 });
 
@@ -44,18 +44,18 @@ describe('canGrant', () => {
 
 describe('hasModule', () => {
   it('is true when any action is held on the module', () => {
-    expect(hasModule(userWith(['Inventory:edit']), 'Inventory')).toBe(true);
+    expect(hasModule(userWith(['Reports:edit']), 'Reports')).toBe(true);
   });
 
   it('is false without the module or for a null user', () => {
-    expect(hasModule(userWith(['Inventory:edit']), 'Purchase')).toBe(false);
-    expect(hasModule(null, 'Inventory')).toBe(false);
+    expect(hasModule(userWith(['Reports:edit']), 'Admin')).toBe(false);
+    expect(hasModule(null, 'Reports')).toBe(false);
   });
 });
 
 describe('anyAction', () => {
   it('is true for any gated action', () => {
-    expect(anyAction(userWith(['Production:create']), 'Production')).toBe(true);
+    expect(anyAction(userWith(['Reports:create']), 'Reports')).toBe(true);
   });
 
   it('ignores delete-only grants (delete is not part of anyAction)', () => {

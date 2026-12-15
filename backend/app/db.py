@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import logging
 
-import sqlalchemy as sa
+from pathlib import Path
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -48,41 +49,31 @@ engine = _engine()
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-def _add_missing_columns() -> None:
-    """Bring an older SQLite DB up to date with model columns (dev-only).
+def run_migrations() -> None:
+    """Apply all Alembic migrations to head.
 
-    ``create_all()`` creates missing *tables* but never alters existing ones,
-    so a model column added in a later commit silently 500s every SELECT
-    against the old file. Only columns SQLite can add via ``ALTER TABLE`` are
-    handled — nullable columns and NOT NULL columns that carry a default;
-    anything else is logged and left for a real migration.
+    Used only when ``RUN_MIGRATIONS_ON_STARTUP`` is enabled (dev/test).
+    Production deployments must run ``alembic upgrade head`` explicitly.
+
+    A pre-Alembic database (tables exist, no ``alembic_version``) is stamped
+    at head instead of being recreated.
     """
-    if not get_settings().database_url.startswith("sqlite"):
-        return
-    from . import models  # noqa: F401 register tables on Base.metadata
+    from alembic.config import Config as AlembicConfig
+    from alembic import command
+    from sqlalchemy import inspect as sa_inspect
 
-    Base.metadata.create_all(bind=engine)
-    dialect = sa.dialects.sqlite.dialect()
-    insp = sa.inspect(engine)
-    with engine.begin() as conn:
-        for table in Base.metadata.sorted_tables:
-            existing = {c["name"] for c in insp.get_columns(table.name)}
-            for col in table.columns:
-                if col.name in existing:
-                    continue
-                if not col.nullable and col.server_default is None and col.default is None:
-                    log.warning(
-                        "Cannot auto-migrate NOT NULL column %s.%s — re-seed the dev DB",
-                        table.name,
-                        col.name,
-                    )
-                    continue
-                ddl = f'ALTER TABLE "{table.name}" ADD COLUMN {col.name} {col.type.compile(dialect)}'
-                if col.server_default is not None:
-                    dflt = col.server_default.arg
-                    ddl += f" DEFAULT {dflt if isinstance(dflt, str) else dflt.compile(dialect)}"
-                conn.execute(sa.text(ddl))
-                log.info("Added missing column %s.%s", table.name, col.name)
+    ini_path = Path(__file__).resolve().parent.parent / "alembic.ini"
+    cfg = AlembicConfig(str(ini_path))
+
+    inspector = sa_inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "users" in tables and "alembic_version" not in tables:
+        log.info("Existing pre-Alembic database detected; stamping at head")
+        command.stamp(cfg, "head")
+        return
+
+    log.info("Applying database migrations")
+    command.upgrade(cfg, "head")
 
 
 def get_db():

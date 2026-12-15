@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Card, Select, Space, Table, Tag } from 'antd';
 import type { TableProps } from 'antd';
 
@@ -21,44 +22,42 @@ const STATUS_COLOR: Record<TaskStatus, string> = {
   cancelled: 'default',
 };
 
+type Scope = 'mine' | 'all';
+
 export default function TasksPage() {
   const { message } = App.useApp();
   const { user, signOut } = useAuth();
-  const [scope, setScope] = useState<'mine' | 'all'>('mine');
+  const queryClient = useQueryClient();
+  const [scope, setScope] = useState<Scope>('mine');
   const [statusFilter, setStatusFilter] = useState<'active' | 'done' | 'all'>('active');
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
 
   const canAll = user?.permissions.some((p) => p.startsWith('Dashboard:')) ?? false;
 
-  const load = useCallback(async () => {
-    try {
-      const data = scope === 'all' ? await api.allTasks() : await api.myTasks();
-      setTasks(data);
-    } catch (e) {
-      if (isSessionExpired(e)) return void signOut();
-      message.error(e instanceof Error ? e.message : 'Failed to load tasks');
-    } finally {
-      setLoading(false);
-    }
-  }, [scope, message, signOut]);
+  const tasksQuery = useQuery({
+    queryKey: ['tasks', scope],
+    queryFn: () => (scope === 'all' ? api.allTasks() : api.myTasks()),
+  });
+  const tasks = tasksQuery.data ?? [];
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!tasksQuery.error) return;
+    if (isSessionExpired(tasksQuery.error)) void signOut();
+    else message.error(tasksQuery.error instanceof Error ? tasksQuery.error.message : 'Failed to load tasks');
+  }, [tasksQuery.error, message, signOut]);
 
-  const changeStatus = useCallback(
-    async (task: Task, status: TaskStatus) => {
-      try {
-        const updated = await api.setTaskStatus(task.id, status);
-        setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-      } catch (e) {
-        if (isSessionExpired(e)) return void signOut();
-        message.error(e instanceof Error ? e.message : 'Update failed');
-      }
+  const changeStatus = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: TaskStatus }) =>
+      api.setTaskStatus(id, status),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<Task[]>(['tasks', scope], (prev) =>
+        prev?.map((t) => (t.id === updated.id ? updated : t)),
+      );
     },
-    [message, signOut],
-  );
+    onError: (e) => {
+      if (isSessionExpired(e)) return void signOut();
+      message.error(e instanceof Error ? e.message : 'Update failed');
+    },
+  });
 
   const visible = tasks.filter((t) => {
     if (statusFilter === 'active') return t.status === 'open' || t.status === 'in_progress';
@@ -100,16 +99,31 @@ export default function TasksPage() {
       render: (_, task) => (
         <Space>
           {task.status !== 'in_progress' && task.status !== 'done' ? (
-            <Button size="small" type="primary" onClick={() => void changeStatus(task, 'in_progress')}>
+            <Button
+              size="small"
+              type="primary"
+              loading={changeStatus.isPending}
+              onClick={() => changeStatus.mutate({ id: task.id, status: 'in_progress' })}
+            >
               Start
             </Button>
           ) : null}
           {task.status !== 'done' ? (
-            <Button size="small" type="primary" ghost onClick={() => void changeStatus(task, 'done')}>
+            <Button
+              size="small"
+              type="primary"
+              ghost
+              loading={changeStatus.isPending}
+              onClick={() => changeStatus.mutate({ id: task.id, status: 'done' })}
+            >
               Complete
             </Button>
           ) : (
-            <Button size="small" onClick={() => void changeStatus(task, 'open')}>
+            <Button
+              size="small"
+              loading={changeStatus.isPending}
+              onClick={() => changeStatus.mutate({ id: task.id, status: 'open' })}
+            >
               Reopen
             </Button>
           )}
@@ -127,7 +141,7 @@ export default function TasksPage() {
             <Select
               value={scope}
               style={{ width: 140 }}
-              onChange={(v) => { setLoading(true); setScope(v); }}
+              onChange={setScope}
               options={[
                 { value: 'mine', label: 'Mine' },
                 { value: 'all', label: 'Everyone' },
@@ -137,7 +151,7 @@ export default function TasksPage() {
           <Select
             value={statusFilter}
             style={{ width: 140 }}
-            onChange={(v) => { setLoading(true); setStatusFilter(v); }}
+            onChange={setStatusFilter}
             options={[
               { value: 'active', label: 'Active' },
               { value: 'all', label: 'All' },
@@ -151,7 +165,7 @@ export default function TasksPage() {
         rowKey="id"
         columns={columns}
         dataSource={visible}
-        loading={loading}
+        loading={tasksQuery.isLoading}
         pagination={{ pageSize: 10, showSizeChanger: false }}
       />
     </Card>

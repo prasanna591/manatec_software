@@ -49,7 +49,6 @@ const STATUS_COLOR: Record<VisitStatus, string> = {
 };
 
 const TYPE_LABEL: Record<string, string> = {
-  supplier: 'Supplier',
   customer: 'Customer',
   buyer: 'Buyer',
   vendor: 'Vendor',
@@ -560,7 +559,7 @@ function RaiseVisitForm({
   onDone: (visitNo: string) => void | Promise<void>;
   onError: (message: string) => void;
 }) {
-  const [type, setType] = useState<Visit['visit_type']>('supplier');
+  const [type, setType] = useState<Visit['visit_type']>('customer');
   const [name, setName] = useState('');
   const [company, setCompany] = useState('');
   const [contact, setContact] = useState('');
@@ -684,7 +683,6 @@ function RaiseVisitForm({
 const OUTCOMES: { key: keyof VisitCloseBody; label: string }[] = [
   { key: 'outcome_requirement', label: 'Requirement confirmed' },
   { key: 'outcome_sample', label: 'Sample given' },
-  { key: 'outcome_purchase', label: 'Purchase agreed' },
   { key: 'outcome_followup', label: 'Needs a follow-up' },
 ];
 
@@ -707,7 +705,6 @@ function CloseVisitForm({
   const [outcomes, setOutcomes] = useState<Record<string, boolean>>({
     outcome_requirement: false,
     outcome_sample: false,
-    outcome_purchase: false,
     outcome_followup: false,
   });
   const [nextAction, setNextAction] = useState('');
@@ -794,7 +791,6 @@ function CloseVisitForm({
             onSubmit({
               outcome_requirement: !!outcomes.outcome_requirement,
               outcome_sample: !!outcomes.outcome_sample,
-              outcome_purchase: !!outcomes.outcome_purchase,
               outcome_followup: !!outcomes.outcome_followup,
               next_action: nextAction.trim(),
               followup_due: outcomes.outcome_followup ? followupDue.trim() : null,

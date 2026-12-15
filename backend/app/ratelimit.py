@@ -31,6 +31,15 @@ class _SlidingWindowCounter:
         now = time.monotonic()
         cutoff = now - self.window_seconds
         with self._lock:
+            # Bound memory: drop identifiers with no hits inside the window.
+            if len(self._hits) > 1000:
+                stale = [
+                    key
+                    for key, hits in list(self._hits.items())
+                    if not hits or max(hits) <= cutoff
+                ]
+                for key in stale:
+                    del self._hits[key]
             hits = [t for t in self._hits[identifier] if t > cutoff]
             if len(hits) >= self.max_requests:
                 self._hits[identifier] = hits
@@ -65,8 +74,9 @@ async def rate_limit_auth(request: Request) -> None:
     if settings.app_env == "dev":
         return
 
-    # Resolve client IP.
-    forwarded = request.headers.get("x-forwarded-for")
+    # Resolve client IP. X-Forwarded-For is spoofable unless a trusted proxy
+    # sits in front of the app, so it is honored only when explicitly enabled.
+    forwarded = request.headers.get("x-forwarded-for") if settings.trust_forwarded_for else None
     client_ip = (
         forwarded.split(",")[0].strip() if forwarded else request.client.host
     )

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Empty, List, Tabs, Tag } from 'antd';
 
 import { api } from '../api/client';
@@ -13,46 +14,51 @@ const PRIORITY_COLOR: Record<string, string> = {
   normal: 'default',
 };
 
+const QUERY_KEY = ['notifications', 'mine'] as const;
+
 export default function NotificationsPage() {
   const { message } = App.useApp();
   const { signOut } = useAuth();
-  const [items, setItems] = useState<Notification[]>([]);
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<'all' | 'unread'>('all');
-  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    try {
-      const all = await api.notifications(false);
-      setItems(all);
-      setUnread(all.filter((n) => !n.read).length);
-    } catch (e) {
-      if (isSessionExpired(e)) return void signOut();
-      message.error(e instanceof Error ? e.message : 'Failed to load notifications');
-    } finally {
-      setLoading(false);
-    }
-  }, [message, signOut]);
+  const notificationsQuery = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: () => api.notifications(false),
+  });
+  const items = notificationsQuery.data ?? [];
+  const unreadCount = items.filter((n) => !n.read).length;
+
+  // Keep the shell badge in sync with the cached list.
+  useEffect(() => {
+    setUnread(unreadCount);
+  }, [unreadCount]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!notificationsQuery.error) return;
+    if (isSessionExpired(notificationsQuery.error)) void signOut();
+    else
+      message.error(
+        notificationsQuery.error instanceof Error
+          ? notificationsQuery.error.message
+          : 'Failed to load notifications',
+      );
+  }, [notificationsQuery.error, message, signOut]);
 
-  const markRead = useCallback(
-    async (n: Notification) => {
-      try {
-        await api.markRead(n.id);
-        setItems((prev) => {
-          const next = prev.map((x) => (x.id === n.id ? { ...x, read: true } : x));
-          setUnread(next.filter((x) => !x.read).length);
-          return next;
-        });
-      } catch (e) {
-        if (isSessionExpired(e)) return void signOut();
-        message.error(e instanceof Error ? e.message : 'Could not mark as read');
-      }
+  const markRead = useMutation({
+    mutationFn: (id: number) => api.markRead(id),
+    onSuccess: (_data, id) => {
+      const next = (queryClient.getQueryData<Notification[]>(QUERY_KEY) ?? []).map((n) =>
+        n.id === id ? { ...n, read: true } : n,
+      );
+      queryClient.setQueryData(QUERY_KEY, next);
+      setUnread(next.filter((n) => !n.read).length);
     },
-    [message, signOut],
-  );
+    onError: (e) => {
+      if (isSessionExpired(e)) return void signOut();
+      message.error(e instanceof Error ? e.message : 'Could not mark as read');
+    },
+  });
 
   const visible = tab === 'unread' ? items.filter((n) => !n.read) : items;
 
@@ -62,12 +68,12 @@ export default function NotificationsPage() {
       onChange={(k) => setTab(k as 'all' | 'unread')}
       items={[
         { key: 'all', label: 'All' },
-        { key: 'unread', label: `Unread (${items.filter((n) => !n.read).length})` },
+        { key: 'unread', label: `Unread (${unreadCount})` },
       ]}
     >
       <div style={{ background: '#fff', borderRadius: 8 }}>
         <List<Notification>
-          loading={loading}
+          loading={notificationsQuery.isLoading}
           dataSource={visible}
           locale={{ emptyText: <Empty description="No notifications" /> }}
           renderItem={(n) => (
@@ -75,7 +81,11 @@ export default function NotificationsPage() {
               style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0' }}
               extra={
                 !n.read ? (
-                  <Button size="small" onClick={() => void markRead(n)}>
+                  <Button
+                    size="small"
+                    loading={markRead.isPending}
+                    onClick={() => markRead.mutate(n.id)}
+                  >
                     Mark read
                   </Button>
                 ) : (
@@ -95,7 +105,7 @@ export default function NotificationsPage() {
                     {n.body ? <div>{n.body}</div> : null}
                     <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
                       {n.entity_type ? `${n.entity_type} ${n.entity_ref ?? ''} · ` : ''}
-                      {new Date(n.created_at).toLocaleString()}
+                      {new Date(n.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
                     </div>
                   </>
                 }

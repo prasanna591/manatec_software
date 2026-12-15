@@ -12,6 +12,8 @@ venv/
 *.db
 *.sqlite
 *.sqlite3
+*.db.bak*
+*.sqlite.bak*
 
 # Per-install secrets — generated on first run, never commit
 jwt_secret.txt

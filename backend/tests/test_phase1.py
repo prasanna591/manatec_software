@@ -89,6 +89,28 @@ def test_refresh_token_cannot_authenticate_as_access():
         assert r.status_code == 401, r.text
 
 
+def test_refresh_cookie_flow():
+    """Browser clients refresh from the HttpOnly cookie without a body token."""
+    with TestClient(app) as client:
+        login_res = client.post(
+            "/api/v1/auth/login",
+            data={"username": "manager", "password": "demo123"},
+        )
+        assert login_res.status_code == 200, login_res.text
+        set_cookie = login_res.headers.get("set-cookie", "")
+        assert "manatec_refresh=" in set_cookie
+        assert "HttpOnly" in set_cookie
+
+        refreshed = client.post("/api/v1/auth/refresh", json={})
+        assert refreshed.status_code == 200, refreshed.text
+        assert refreshed.json()["access_token"]
+        assert "manatec_refresh=" in refreshed.headers.get("set-cookie", "")
+
+        out = client.post("/api/v1/auth/logout", json={})
+        assert out.status_code == 200, out.text
+        assert client.post("/api/v1/auth/refresh", json={}).status_code == 401
+
+
 def test_sessions_list_and_logout_all():
     with TestClient(app) as client:
         first = _login(client, "manager", "demo123")

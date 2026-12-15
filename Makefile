@@ -1,4 +1,4 @@
-.PHONY: backend dashboard mobile seed test
+.PHONY: backend dashboard migrate mobile openapi seed test
 
 # Backend bound to 0.0.0.0:8099 so phones/emulators on the LAN can reach it.
 backend:
@@ -14,6 +14,16 @@ mobile:
 
 test:
 	cd backend && python -m pytest -q
+
+# Apply database migrations (production deploy step; dev also runs them on startup).
+migrate:
+	cd backend && python -m alembic upgrade head
+
+# Regenerate the OpenAPI document + TypeScript types for mobile/dashboard.
+openapi:
+	cd backend && python scripts/export_openapi.py
+	cd mobile && npm run gen:api
+	cd dashboard && npm run gen:api
 
 # Reset the dev database from seed data (see backend/app/seed.py).
 seed:

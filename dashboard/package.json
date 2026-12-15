@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "gen:api": "npx -y openapi-typescript@7.13.0 ../backend/openapi.json -o src/api/generated/openapi.d.ts",
     "preview": "vite preview"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
+    "@tanstack/react-query": "^5.108.7",
     "antd": "^6.6.5",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"

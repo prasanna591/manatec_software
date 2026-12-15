@@ -9,7 +9,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .db import SessionLocal, engine
+from .db import SessionLocal
 from .models import Department, Employee, Permission, Role, Shift, User
 from .security import hash_password
 from .services import notify
@@ -558,12 +558,24 @@ def seed(db: Session) -> None:
         add_perms(role_by_code["ADMIN"], module, "RCEAXD")
 
     if not db.scalar(select(User).where(User.username == "admin")):
+        from .config import get_settings
+
+        _settings = get_settings()
+        bootstrap_password = _settings.bootstrap_admin_password
+        if not bootstrap_password:
+            if _settings.app_env == "dev":
+                bootstrap_password = "admin123"
+            else:
+                raise ValueError(
+                    "BOOTSTRAP_ADMIN_PASSWORD must be set to create the "
+                    "initial admin user outside dev."
+                )
         emp = Employee(code="ADM001", name="Platform Administrator", department_id=dept_by_code["MGMT"].id)
         db.add(emp)
         db.flush()
         admin = User(
             username="admin",
-            password_hash=hash_password("admin123"),
+            password_hash=hash_password(bootstrap_password),
             employee_id=emp.id,
             role_id=role_by_code["ADMIN"].id,
         )
@@ -981,13 +993,12 @@ def seed_workshop(db: Session) -> None:
 
 
 def init_db() -> None:
-    from . import models  # noqa: F401  (register models on Base.metadata)
     from .config import get_settings
-    from .db import Base, _add_missing_columns
+    from .db import run_migrations
     from .erp import sync_all
 
-    _add_missing_columns()
-    Base.metadata.create_all(bind=engine)
+    if get_settings().run_migrations_on_startup:
+        run_migrations()
     with SessionLocal() as db:
         seed(db)
         demo = get_settings().seed_demo

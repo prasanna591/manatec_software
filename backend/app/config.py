@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     refresh_expire_days: int = 14        # FRS 5.3 refresh token
     mock_erp_items: int = 54             # size of mock ERP catalogue
     seed_demo: bool = False              # demo users/tasks/operational rows (tests enable it)
+    # Password for the bootstrap admin on a fresh database. Required outside
+    # dev; dev falls back to "admin123" for local iteration only.
+    bootstrap_admin_password: str | None = None
+    # Run Alembic migrations during app startup (dev convenience; keep off in
+    # production and migrate explicitly in the deploy step).
+    run_migrations_on_startup: bool = True
     app_env: str = "dev"                 # dev | staging | prod — gates demo seeding
     # Wall-clock timezone for shift windows (shift start/end are plant-local
     # "HH:MM"). Punches/timestamps are stored in UTC; convert at the boundary.
@@ -34,6 +40,9 @@ class Settings(BaseSettings):
     max_request_size: int = 10 * 1024 * 1024
     # Rate limiting: requests per minute per IP for auth endpoints.
     auth_rate_limit_per_minute: int = 30
+    # Only trust X-Forwarded-For when a trusted proxy sets it (staging/prod
+    # behind a reverse proxy). Off by default so clients cannot spoof IPs.
+    trust_forwarded_for: bool = False
     # Request timeout in seconds.
     request_timeout_seconds: int = 30
 
@@ -44,6 +53,13 @@ class Settings(BaseSettings):
             raise ValueError(
                 "seed_demo must be false in non-dev environments "
                 f"(got app_env={self.app_env!r}). Set SEED_DEMO=false."
+            )
+
+        # --- migrations are an explicit deploy step outside dev ---
+        if self.app_env != "dev" and self.run_migrations_on_startup:
+            raise ValueError(
+                "RUN_MIGRATIONS_ON_STARTUP must be false outside dev; "
+                "run `alembic upgrade head` as a deploy step."
             )
 
         # --- JWT secret must not be the default in production/staging ---

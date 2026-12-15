@@ -6,6 +6,7 @@ import {
   ApiError,
   getLastRefreshFailure,
   getRefreshToken,
+  IS_WEB,
   setAccessToken,
   setRefreshToken,
   setTokenRefreshHandler,
@@ -157,8 +158,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ]);
         if (stale() || timedOut) return { kind: 'none' };
         setAccessToken(access);
-        setRefreshToken(refresh);
-        if (!access && !refresh) return { kind: 'none' };
+        // On web the refresh token lives in the HttpOnly cookie, not storage.
+        setRefreshToken(IS_WEB ? null : refresh);
+        if (IS_WEB) void storage.remove(REFRESH_KEY);
+        if (!access && !refresh && !IS_WEB) return { kind: 'none' };
         const tokenOk = await api.ensureAccessToken();
         if (stale() || timedOut) return { kind: 'none' };
         if (!tokenOk) {
@@ -247,13 +250,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res: LoginResponse = await api.login(username.trim(), password);
       setAccessToken(res.access_token);
-      setRefreshToken(res.refresh_token);
+      // Web: refresh token stays in the HttpOnly cookie; memory copy only.
+      setRefreshToken(IS_WEB ? null : res.refresh_token);
       // A fresh login always starts from an empty cache, even if a previous
       // cleanup was interrupted by a crash.
       await clearCachedResponses();
       await Promise.all([
         storage.set(TOKEN_KEY, res.access_token),
-        storage.set(REFRESH_KEY, res.refresh_token),
+        IS_WEB
+          ? storage.remove(REFRESH_KEY)
+          : storage.set(REFRESH_KEY, res.refresh_token),
       ]);
       await cacheProfile(res.user);
       setUser(res.user);
@@ -333,10 +339,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [invalidate]);
 
-  // A token renewed mid-session must outlive the app restart.
+  // A token renewed mid-session must outlive the app restart. On web the
+  // rotated refresh token already lives in the HttpOnly cookie.
   useEffect(() => {
     setTokenRefreshHandler((access, refresh) => {
-      void Promise.all([storage.set(TOKEN_KEY, access), storage.set(REFRESH_KEY, refresh)]);
+      if (IS_WEB) {
+        void storage.set(TOKEN_KEY, access);
+      } else {
+        void Promise.all([storage.set(TOKEN_KEY, access), storage.set(REFRESH_KEY, refresh)]);
+      }
     });
     return () => setTokenRefreshHandler(null);
   }, []);

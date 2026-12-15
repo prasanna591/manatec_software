@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -174,8 +174,16 @@ function MainTabs() {
         headerTintColor: colors.text,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textLight,
-        tabBarLabelStyle: { fontWeight: '600', fontSize: 11 },
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+        tabBarHideOnKeyboard: true,
+        tabBarLabelStyle: { fontWeight: '700', fontSize: 11, marginTop: 2 },
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
+          borderTopWidth: 1,
+          height: 68,
+          paddingTop: 6,
+          paddingBottom: 8,
+        },
       }}
     >
       <Tabs.Screen
@@ -238,14 +246,6 @@ const linking: LinkingOptions<any> = {
           Visits: 'work/visits',
           Guests: 'work/guests',
           Notices: 'work/notices',
-          Catalog: 'work/catalog',
-          Stock: 'work/inventory',
-          Procurement: 'work/procurement',
-          Production: 'work/production',
-          Quality: 'work/quality',
-          Machines: 'work/machines',
-          MaterialReq: 'work/material-requests',
-          Quotes: 'work/quotes',
           TrainingFeedback: 'work/training-feedback',
         },
       },
@@ -277,14 +277,6 @@ const webLinking: LinkingOptions<any> = {
       Visits: 'work/visits',
       Guests: 'work/guests',
       Notices: 'work/notices',
-      Catalog: 'work/catalog',
-      Stock: 'work/inventory',
-      Procurement: 'work/procurement',
-      Production: 'work/production',
-      Quality: 'work/quality',
-      Machines: 'work/machines',
-      MaterialReq: 'work/material-requests',
-      Quotes: 'work/quotes',
       TrainingFeedback: 'work/training-feedback',
       Notifications: 'notifications',
       Profile: 'profile',
@@ -308,7 +300,7 @@ export default function RootNavigator() {
 
   // Offline takes priority: a stored token survives a network blip, so the user
   // must get a retry instead of being bounced to the login screen.
-  // NOTE: no NavigationContainer here — there is no navigator to host yet,
+  // NOTE: no NavigationContainer here â€” there is no navigator to host yet,
   // and an empty container only adds a blank layer over the gate.
   if (authError) {
     return (

@@ -189,7 +189,7 @@ export default function ExpensesScreen() {
             required
             value={form.description}
             onChangeText={(v) => setForm({ ...form, description: v })}
-            placeholder="e.g. Cab to supplier site"
+            placeholder="e.g. Cab to customer site"
             containerStyle={styles.field}
           />
           <Button label="Submit claim" onPress={submit} loading={createClaim.isPending} />

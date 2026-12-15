@@ -9,9 +9,15 @@ import { Platform, type TextStyle } from 'react-native';
  */
 export const colors = {
   primary: '#1d4ed8',
+  primaryBright: '#2563eb',
   primaryDark: '#1e3a8a',
   primaryDeep: '#172554',
   primarySoft: '#dbeafe',
+  heroStart: '#172554',
+  heroMid: '#1e3a8a',
+  heroEnd: '#2563eb',
+  accentCyan: '#0891b2',
+  accentCyanSoft: '#cffafe',
   bg: '#f1f5f9',
   card: '#ffffff',
   border: '#e2e8f0',
@@ -166,12 +172,12 @@ export function withAlpha(hex: string, alpha: number): string {
 }
 
 export const typography = {
-  display: { fontSize: 28, fontWeight: '800' as const, color: colors.text, letterSpacing: -0.5 },
-  title: { fontSize: 21, fontWeight: '700' as const, color: colors.text, letterSpacing: -0.3 },
-  section: { fontSize: 17, fontWeight: '700' as const, color: colors.text },
-  body: { fontSize: 14, color: colors.text },
-  bodyMuted: { fontSize: 14, color: colors.muted },
-  caption: { fontSize: 12, color: colors.muted },
+  display: { fontSize: 28, lineHeight: 34, fontWeight: '800' as const, color: colors.text, letterSpacing: -0.5 },
+  title: { fontSize: 21, lineHeight: 26, fontWeight: '700' as const, color: colors.text, letterSpacing: -0.3 },
+  section: { fontSize: 17, lineHeight: 22, fontWeight: '700' as const, color: colors.text },
+  body: { fontSize: 14, lineHeight: 20, color: colors.text },
+  bodyMuted: { fontSize: 14, lineHeight: 20, color: colors.muted },
+  caption: { fontSize: 12, lineHeight: 16, color: colors.muted },
   overline: {
     fontSize: 11,
     fontWeight: '700' as const,
@@ -182,6 +188,7 @@ export const typography = {
   /** Quantities, money and ledger amounts. Tabular so columns stay aligned. */
   amount: {
     fontSize: 15,
+    lineHeight: 20,
     fontWeight: '700' as const,
     color: colors.text,
     ...tabularNums,
@@ -189,6 +196,7 @@ export const typography = {
   /** Small labelled metric, e.g. a stepper's current value. */
   metric: {
     fontSize: 20,
+    lineHeight: 24,
     fontWeight: '800' as const,
     color: colors.text,
     ...tabularNums,

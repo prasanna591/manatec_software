@@ -102,12 +102,12 @@ export function Button({
   const inert = disabled || loading;
   const [hovered, setHovered] = useState(false);
   const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
-  const palette: Record<Variant, { bg: string; fg: string; border: string }> = {
-    primary: { bg: colors.primary, fg: '#ffffff', border: colors.primary },
-    secondary: { bg: colors.card, fg: colors.text, border: colors.controlBorder },
-    success: { bg: colors.ok, fg: '#ffffff', border: colors.ok },
-    danger: { bg: colors.danger, fg: '#ffffff', border: colors.danger },
-    ghost: { bg: 'transparent', fg: colors.primary, border: 'transparent' },
+  const palette: Record<Variant, { bg: string; fg: string; border: string; pressed: string }> = {
+    primary: { bg: colors.primary, fg: '#ffffff', border: colors.primary, pressed: colors.primaryDark },
+    secondary: { bg: colors.card, fg: colors.text, border: colors.controlBorder, pressed: colors.bgSoft },
+    success: { bg: colors.ok, fg: '#ffffff', border: colors.ok, pressed: '#166534' },
+    danger: { bg: colors.danger, fg: '#ffffff', border: colors.danger, pressed: '#b91c1c' },
+    ghost: { bg: 'transparent', fg: colors.primary, border: 'transparent', pressed: colors.primarySoft },
   };
   const p = palette[variant];
   return (
@@ -126,20 +126,20 @@ export function Button({
       style={({ pressed }) => [
         styles.btn,
         compact && styles.btnCompact,
-        { backgroundColor: p.bg, borderColor: p.border },
+        { backgroundColor: pressed && !inert ? p.pressed : p.bg, borderColor: p.border },
+        (variant === 'primary' || variant === 'success' || variant === 'danger') && !inert && elevation(1),
         variant === 'secondary' && styles.btnSecondary,
         hovered && !inert && styles.btnHover,
         inert && styles.btnDisabled,
-        pressed && !inert && styles.btnPressed,
         style,
       ]}
     >
-      <Animated.View style={animatedStyle}>
+      <Animated.View style={[styles.btnInner, animatedStyle]}>
         {loading ? (
           <ActivityIndicator size="small" color={p.fg} />
         ) : (
           <>
-            {icon}
+            {icon ? <View style={styles.btnIcon}>{icon}</View> : null}
             <Text
               style={[styles.btnText, { color: p.fg }, compact && styles.btnTextCompact]}
               numberOfLines={1}
@@ -890,14 +890,13 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.sm,
   },
   btn: {
-    minHeight: touch.min + 2,
+    minHeight: touch.min + 6,
     borderRadius: radius.md,
     borderWidth: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
   },
   btnCompact: {
     minHeight: touch.compact,
@@ -907,10 +906,14 @@ const styles = StyleSheet.create({
   btnSecondary: { backgroundColor: colors.card },
   btnHover: { opacity: 0.9 },
   btnDisabled: { opacity: 0.45 },
-  btnPressed: { opacity: 0.75 },
+  btnPressed: { opacity: 0.82 },
+  btnInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  btnIcon: { alignItems: 'center', justifyContent: 'center' },
   btnText: { fontSize: 15, fontWeight: '700', letterSpacing: 0.2 },
   btnTextCompact: { fontSize: 13 },
   badge: {
+    minHeight: 24,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: 3,
     borderRadius: radius.pill,
@@ -953,7 +956,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     ...tabularNums,
   },
-  empty: { alignItems: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.xl },
+  empty: { alignItems: 'center', paddingVertical: spacing.xxl, paddingHorizontal: spacing.xl, borderRadius: radius.lg },
   emptyIcon: {
     width: 56,
     height: 56,
@@ -1115,7 +1118,7 @@ const styles = StyleSheet.create({
   fieldHint: { ...typography.caption, color: colors.muted },
   fieldError: { ...typography.caption, color: colors.danger, fontWeight: '600' },
   input: {
-    minHeight: touch.min + 2,
+    minHeight: touch.min + 6,
     borderWidth: 1,
     borderColor: colors.controlBorder,
     borderRadius: radius.md,
@@ -1123,6 +1126,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     fontSize: 15,
+    lineHeight: 20,
     color: colors.text,
   },
   inputMultiline: { minHeight: 88, textAlignVertical: 'top' },

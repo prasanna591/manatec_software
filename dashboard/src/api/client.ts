@@ -96,18 +96,19 @@ const REFRESH_LEEWAY_SECONDS = 120;
 
 /**
  * Single-flight access-token renewal. The backend rotates the refresh token on
- * every call, so the returned pair must be persisted or the next refresh trips
- * reuse detection. A failure is not retried here.
+ * every call. Browser clients send the refresh token from the HttpOnly cookie
+ * (``credentials: 'include'``); the in-memory copy, when present right after
+ * login, is only a fallback and is never persisted to localStorage.
  */
 async function refreshAccessToken(): Promise<boolean> {
-  if (!refreshToken) return false;
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
         const res = await fetch(`${API_BASE}/auth/refresh`, {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: refreshToken }),
+          body: JSON.stringify({ refresh_token: refreshToken ?? '' }),
         });
         if (!res.ok) return false;
         const body = (await res.json()) as { access_token?: string; refresh_token?: string };
@@ -152,12 +153,12 @@ async function request<T>(path: string, init: RequestInit = {}, isRetry = false)
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
   } catch {
     throw new ApiError(0, `Cannot reach the server at ${API_BASE}`);
   }
 
-  if (res.status === 401 && !isRetry && refreshToken) {
+  if (res.status === 401 && !isRetry) {
     if (await refreshAccessToken()) return request<T>(path, init, true);
   }
   if (!res.ok) {
@@ -176,7 +177,7 @@ async function requestBlob(path: string, init: RequestInit = {}): Promise<Blob> 
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
   } catch {
     throw new ApiError(0, `Cannot reach the server at ${API_BASE}`);
   }
@@ -197,6 +198,7 @@ export const api = {
     try {
       res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: body.toString(),
       });
@@ -207,6 +209,9 @@ export const api = {
     return (await res.json()) as LoginResponse;
   },
 
+  /** Renew the access token from the refresh cookie (used on cold start). */
+  refresh: () => refreshAccessToken(),
+
   me: () => request<UserProfile>('/auth/me'),
 
   sessions: () => request<{ items: SessionInfo[] }>('/auth/sessions'),
@@ -216,6 +221,7 @@ export const api = {
     try {
       await fetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),

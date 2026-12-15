@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..db import get_db
 from ..models import Employee, Permission, User
 from ..ratelimit import rate_limit_auth
@@ -25,6 +27,38 @@ from ..sessions import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+REFRESH_COOKIE = "manatec_refresh"
+
+
+def _set_refresh_cookie(response: JSONResponse, refresh_token: str) -> JSONResponse:
+    """Browser clients keep the long-lived refresh token in an HttpOnly cookie.
+
+    Native clients continue to use the JSON body field; both flows share the
+    same rotating server-side session.
+    """
+    settings = get_settings()
+    response.set_cookie(
+        REFRESH_COOKIE,
+        refresh_token,
+        max_age=settings.refresh_expire_days * 24 * 60 * 60,
+        path="/api/v1/auth",
+        httponly=True,
+        secure=settings.app_env != "dev",
+        samesite="lax",
+    )
+    return response
+
+
+def _clear_refresh_cookie(response: JSONResponse) -> JSONResponse:
+    response.delete_cookie(REFRESH_COOKIE, path="/api/v1/auth")
+    return response
+
+
+def _request_refresh_token(request: Request, body: dict | None) -> str:
+    if body and body.get("refresh_token"):
+        return body["refresh_token"]
+    return request.cookies.get(REFRESH_COOKIE, "")
 
 
 def _profile(db: Session, user: User) -> dict:
@@ -57,12 +91,15 @@ def login(
     session, refresh_token = issue_session(db, user, request)
     audit(db, actor=user, action="login", entity_type="user", entity_ref=user.username,
           after={"session_id": session.id}, ip=request.client.host if request.client else None)
-    return {
-        "access_token": create_access_token(user),
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
-        "user": _profile(db, user),
-    }
+    response = JSONResponse(
+        content={
+            "access_token": create_access_token(user),
+            "refresh_token": refresh_token,
+            "token_type": "bearer",
+            "user": _profile(db, user),
+        }
+    )
+    return _set_refresh_cookie(response, refresh_token)
 
 
 @router.post("/refresh")
@@ -77,12 +114,17 @@ def refresh(
     Presenting a token that was already rotated is treated as reuse and revokes
     every session for the user (see ``app/sessions.py``).
     """
-    user, _session, refresh_token = rotate_session(db, body.get("refresh_token", ""), request)
-    return {
-        "access_token": create_access_token(user),
-        "refresh_token": refresh_token,
-        "token_type": "bearer",
-    }
+    user, _session, refresh_token = rotate_session(
+        db, _request_refresh_token(request, body), request
+    )
+    response = JSONResponse(
+        content={
+            "access_token": create_access_token(user),
+            "refresh_token": refresh_token,
+            "token_type": "bearer",
+        }
+    )
+    return _set_refresh_cookie(response, refresh_token)
 
 
 @router.get("/me")
@@ -129,13 +171,13 @@ def delete_session(
 @router.post("/logout")
 def logout(request: Request, body: dict | None = None, db: Session = Depends(get_db)):
     """Revoke the session behind ``refresh_token``; bodyless call revokes all."""
-    token = (body or {}).get("refresh_token", "")
+    token = _request_refresh_token(request, body)
     if token:
         revoke_by_token(db, token)
     else:
         payload = decode_token(request.headers.get("Authorization", "").replace("Bearer ", ""))
         revoke_all(db, int(payload["sub"]), reason="logout")
-    return {"ok": True}
+    return _clear_refresh_cookie(JSONResponse(content={"ok": True}))
 
 
 @router.post("/logout-all")
@@ -144,7 +186,9 @@ def logout_all(user: User = Depends(get_current_user), db: Session = Depends(get
     count = revoke_all(db, user.id, reason="logout_all")
     audit(db, actor=user, action="logout_all", entity_type="user", entity_ref=user.username,
           after={"revoked": count})
-    return {"ok": True, "revoked": count}
+    return _clear_refresh_cookie(
+        JSONResponse(content={"ok": True, "revoked": count})
+    )
 
 
 def _now():

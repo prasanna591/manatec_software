@@ -12,7 +12,6 @@ import {
   Card,
   Divider,
   ErrorBanner,
-  Meter,
   PriorityChip,
   ScreenSkeleton,
   SectionHeader,
@@ -84,6 +83,7 @@ function HomeScreen() {
   const urgent = alerts.filter(
     (n) => n.priority === 'urgent' || n.priority === 'high',
   );
+  const upNext = openTasks.filter((t) => t.id !== current?.id).slice(0, 3);
   const firstName = (user?.employee?.name ?? user?.username ?? '').split(' ')[0];
 
   return (
@@ -217,12 +217,37 @@ function HomeScreen() {
         </>
       ) : null}
 
+      {upNext.length > 0 ? (
+        <>
+          <SectionHeader label="Up next" action="View all" onAction={() => navigation.navigate('Tasks')} />
+          <Card style={styles.card}>
+            {upNext.map((t, i) => (
+              <View key={t.id}>
+                {i > 0 ? <Divider /> : null}
+                <Pressable
+                  onPress={() => navigation.navigate('Tasks')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t.title}. Open tasks`}
+                  {...ripple(colors.primary)}
+                  style={styles.upNextRow}
+                >
+                  <View style={styles.upNextIcon}><Ionicons name="time-outline" size={18} color={colors.primary} /></View>
+                  <View style={styles.upNextBody}>
+                    <Text style={styles.upNextTitle} numberOfLines={2}>{t.title}</Text>
+                    <Text style={typography.caption}>{t.status.replace('_', ' ')}{t.source_ref ? ` · ${t.source_ref}` : ''}</Text>
+                  </View>
+                  <PriorityChip priority={t.priority} />
+                </Pressable>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : null}
+
         </View>
         <View style={wide ? styles.columnSide : undefined}>
-      <SectionHeader label={isManager ? 'Plant pulse' : 'Plant pulse (read-only)'} />
+      <SectionHeader label={isManager ? 'Operations pulse' : 'Operations pulse (read-only)'} />
       <Card style={styles.card}>
-        <Pulse label="Production completion" value={kpis?.production_pct ?? 0} suffix="%" />
-        <Pulse label="Inventory health" value={kpis?.inventory_pct ?? 0} suffix="%" />
         <View style={styles.pulseRow}>
           <Text style={styles.pulseLabel}>Open orders</Text>
           <Text style={styles.pulseValue}>
@@ -241,21 +266,23 @@ function HomeScreen() {
           </Text>
         </View>
         <View style={styles.pulseRow}>
-          <Text style={styles.pulseLabel}>Material alerts</Text>
-          <Text
-            style={[
-              styles.pulseValue,
-              (kpis?.material_alerts ?? 0) > 0 && { color: colors.danger },
-            ]}
-          >
-            {kpis?.material_alerts ?? 0}
-          </Text>
+          <Text style={styles.pulseLabel}>Pending tasks</Text>
+          <Text style={styles.pulseValue}>{kpis?.pending_tasks ?? 0}</Text>
         </View>
         {!isManager ? (
           <Text style={styles.readOnlyNote}>
             Plant-wide figures are informational for your role.
           </Text>
         ) : null}
+      </Card>
+
+      <SectionHeader label="Quick actions" />
+      <Card style={styles.card}>
+        <QuickAction icon="grid-outline" title="Open Work" subtitle="Attendance, leave, visits & more" onPress={() => navigation.navigate('Work')} />
+        <Divider />
+        <QuickAction icon="checkmark-circle-outline" title="Review tasks" subtitle="Update progress and approvals" onPress={() => navigation.navigate('Tasks')} />
+        <Divider />
+        <QuickAction icon="notifications-outline" title="Check alerts" subtitle="Unread updates for your role" onPress={() => navigation.navigate('Notifications')} />
       </Card>
         </View>
       </View>
@@ -303,16 +330,37 @@ function KpiTile({
   );
 }
 
-function Pulse({ label, value, suffix = '%' }: { label: string; value: number; suffix?: string }) {
+function QuickAction({
+  icon,
+  title,
+  subtitle,
+  onPress,
+}: {
+  icon: IoniconName;
+  title: string;
+  subtitle: string;
+  onPress: () => void;
+}) {
+  const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
   return (
-    <View style={styles.pulseBlock}>
-      <Meter
-        label={label}
-        value={value}
-        suffix={suffix}
-        tone={value >= 90 ? colors.ok : value >= 70 ? colors.warn : colors.danger}
-      />
-    </View>
+    <Pressable
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${subtitle}`}
+      {...ripple(colors.primary)}
+      style={styles.quickRow}
+    >
+      <Animated.View style={[styles.quickInner, animatedStyle]}>
+        <View style={styles.quickIcon}><Ionicons name={icon} size={20} color={colors.primary} /></View>
+        <View style={styles.quickBody}>
+          <Text style={styles.quickTitle}>{title}</Text>
+          <Text style={typography.caption}>{subtitle}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -416,7 +464,6 @@ const styles = StyleSheet.create({
   urgentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
   urgentText: { ...typography.body, flex: 1 },
-  pulseBlock: { marginBottom: spacing.md },
   pulseRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -426,6 +473,15 @@ const styles = StyleSheet.create({
   pulseLabel: { ...typography.caption, fontSize: 13 },
   pulseValue: { ...typography.body, fontWeight: '700' },
   readOnlyNote: { ...typography.caption, color: colors.warn, marginTop: spacing.sm },
+  upNextRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, minHeight: 56 },
+  upNextIcon: { width: 36, height: 36, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  upNextBody: { flex: 1, minWidth: 0 },
+  upNextTitle: { ...typography.body, fontWeight: '700' },
+  quickRow: { minHeight: 56, justifyContent: 'center' },
+  quickInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  quickIcon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  quickBody: { flex: 1, minWidth: 0 },
+  quickTitle: { ...typography.body, fontWeight: '700' },
 });
 
 export default HomeScreen;

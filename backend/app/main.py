@@ -1,18 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import uuid
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import get_settings
 from .errors import (
+    envelope,
     http_exception_handler,
     unhandled_exception_handler,
     validation_exception_handler,
@@ -110,6 +114,34 @@ async def request_size_middleware(request: Request, call_next):
                 },
             )
     return await call_next(request)
+
+
+# ---------------------------------------------------------------------------
+# Request timeout middleware (registered between the size limiter and the
+# security headers so timed-out responses still get security headers).
+# ---------------------------------------------------------------------------
+@app.middleware("http")
+async def request_timeout_middleware(request: Request, call_next):
+    timeout = settings.request_timeout_seconds
+    if not timeout or timeout <= 0:
+        return await call_next(request)
+    try:
+        return await asyncio.wait_for(call_next(request), timeout=timeout)
+    except TimeoutError:
+        log.warning(
+            "Request timed out after %ss: %s %s",
+            timeout,
+            request.method,
+            request.url.path,
+            extra={"event": "request_timeout", "request_id": getattr(request.state, "request_id", "")},
+        )
+        return envelope(
+            request,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Request timed out",
+            code="UNAVAILABLE",
+            retryable=True,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -286,6 +318,39 @@ for r in (
 @app.get("/health", tags=["monitoring"])
 def health():
     return {"status": "ok", "app": settings.app_name, "version": app.version, "env": settings.app_env}
+
+
+@app.get("/ready", tags=["monitoring"])
+def ready():
+    """Readiness probe: database reachable and migrations at head."""
+    from sqlalchemy import text
+
+    from .db import SessionLocal
+
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+            version = db.scalar(
+                text("SELECT version_num FROM alembic_version ORDER BY version_num DESC LIMIT 1")
+            )
+    except Exception:
+        log.exception("Readiness check failed")
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "not_ready", "db": "unavailable"},
+        )
+
+    from alembic.config import Config as AlembicConfig
+    from alembic.script import ScriptDirectory
+
+    ini_path = Path(__file__).resolve().parent.parent / "alembic.ini"
+    head = ScriptDirectory.from_config(AlembicConfig(str(ini_path))).get_current_head()
+    if version != head:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "not_ready", "db": "ok", "migration": version, "expected": head},
+        )
+    return {"status": "ready", "db": "ok", "migration": version, "env": settings.app_env}
 
 
 @app.get("/", tags=["monitoring"])

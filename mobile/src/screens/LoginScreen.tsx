@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+﻿import { useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -119,7 +119,7 @@ export default function LoginScreen() {
       </View>
 
       <Button
-        label={signingIn ? 'Signing in…' : 'Sign in'}
+        label={signingIn ? 'Signing in...' : 'Sign in'}
         onPress={submit}
         loading={signingIn}
         style={styles.cta}
@@ -366,3 +366,4 @@ const styles = StyleSheet.create({
   webTitle: { ...typography.display, fontSize: 26 },
   webHint: { ...typography.bodyMuted, marginTop: 4, marginBottom: spacing.xl },
 });
+

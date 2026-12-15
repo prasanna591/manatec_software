@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 SKIP_PATHS = {
     "/",
     "/health",
+    "/ready",
     "/docs",
     "/docs/oauth2-redirect",
     "/openapi.json",
