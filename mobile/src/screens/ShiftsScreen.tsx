@@ -9,8 +9,10 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
+  PageHeader,
   ScreenSkeleton,
   SectionHeader,
+  StatStrip,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
 import { colors, radius, spacing, typography } from '../theme';
@@ -65,6 +67,15 @@ export default function ShiftsScreen() {
       {query.error ? (
         <ErrorBanner message={query.error.message} onRetry={refresh} />
       ) : null}
+
+      <PageHeader eyebrow="Roster" title="My shift" subtitle="Today and the next 14 days from the plant roster." />
+      <StatStrip
+        items={[
+          { label: 'Shifts', value: days.filter((d) => d.shift).length, icon: 'time-outline', tone: colors.primary },
+          { label: 'Holidays', value: days.filter((d) => d.is_holiday).length, icon: 'sparkles-outline', tone: colors.warn },
+          { label: 'Off days', value: days.filter((d) => d.is_off && !d.is_holiday).length, icon: 'moon-outline', tone: colors.muted },
+        ]}
+      />
 
       {today ? <TodayHero day={today} /> : null}
 

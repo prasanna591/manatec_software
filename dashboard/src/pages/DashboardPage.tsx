@@ -2,16 +2,13 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { App, Button, Card, Col, Empty, Row, Statistic, Table, Tag, Timeline, Tabs } from 'antd';
 import type { TableProps } from 'antd';
 import {
-  AlertOutlined,
   CheckCircleOutlined,
   CheckSquareOutlined,
   ClockCircleOutlined,
-  DatabaseOutlined,
   FolderOpenOutlined,
   ReloadOutlined,
   RiseOutlined,
   ShoppingOutlined,
-  ThunderboltOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 
@@ -247,36 +244,11 @@ export default function DashboardPage() {
       bg: 'var(--color-info-light)',
     },
     {
-      title: 'Production',
-      value: kpis?.production_pct ?? 0,
-      suffix: '%',
-      precision: 1,
-      icon: <ThunderboltOutlined />,
-      color: 'var(--color-success)',
-      bg: 'var(--color-success-light)',
-    },
-    {
-      title: 'Inventory health',
-      value: kpis?.inventory_pct ?? 0,
-      suffix: '%',
-      precision: 1,
-      icon: <DatabaseOutlined />,
-      color: 'var(--color-violet)',
-      bg: 'var(--color-violet-light)',
-    },
-    {
       title: 'Delayed orders',
       value: kpis?.delayed_orders ?? 0,
       icon: <ClockCircleOutlined />,
       color: 'var(--color-danger)',
       bg: 'var(--color-danger-light)',
-    },
-    {
-      title: 'Material alerts',
-      value: kpis?.material_alerts ?? 0,
-      icon: <AlertOutlined />,
-      color: 'var(--color-warning)',
-      bg: 'var(--color-warning-light)',
     },
     {
       title: 'Open tasks',
@@ -313,7 +285,7 @@ export default function DashboardPage() {
       <div className="page-heading">
         <div>
           <h2>Operations overview</h2>
-          <p>Live production, inventory and workforce snapshot.</p>
+          <p>Live orders, tasks and workforce snapshot.</p>
         </div>
         <Button onClick={() => { setLoading(true); void load(); }} icon={<ReloadOutlined />} loading={loading}>
           Refresh

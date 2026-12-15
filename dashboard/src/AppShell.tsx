@@ -18,25 +18,18 @@ import {
 } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  AppstoreOutlined,
   AuditOutlined,
   BellOutlined,
   ContactsOutlined,
   CustomerServiceOutlined,
   DashboardOutlined,
-  ExperimentOutlined,
   FieldTimeOutlined,
-  FileTextOutlined,
-  InboxOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
   OrderedListOutlined,
-  PartitionOutlined,
-  ShoppingCartOutlined,
   TeamOutlined,
-  ToolOutlined,
   UserOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
@@ -51,13 +44,6 @@ const TasksPage = lazy(() => import('./pages/TasksPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const AuditPage = lazy(() => import('./pages/AuditPage'));
-const CatalogPage = lazy(() => import('./pages/CatalogPage'));
-const InventoryPage = lazy(() => import('./pages/InventoryPage'));
-const BOMPage = lazy(() => import('./pages/BOMPage'));
-const ProcurementPage = lazy(() => import('./pages/ProcurementPage'));
-const ProductionPage = lazy(() => import('./pages/ProductionPage'));
-const QuotesPage = lazy(() => import('./pages/QuotesPage'));
-const AnalyzerPage = lazy(() => import('./pages/AnalyzerPage'));
 const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
 const OvertimePage = lazy(() => import('./pages/OvertimePage'));
 const HelpdeskPage = lazy(() => import('./pages/HelpdeskPage'));
@@ -70,13 +56,6 @@ type Page =
   | 'dashboard'
   | 'tasks'
   | 'notifications'
-  | 'catalog'
-  | 'inventory'
-  | 'bom'
-  | 'procurement'
-  | 'production'
-  | 'quotes'
-  | 'analyzer'
   | 'expenses'
   | 'overtime'
   | 'helpdesk'
@@ -85,9 +64,9 @@ type Page =
   | 'audit'
   | 'training';
 
-type NavGroup = 'Overview' | 'Operations' | 'People' | 'Administration';
+type NavGroup = 'Overview' | 'People' | 'Administration';
 
-const NAV_GROUPS: NavGroup[] = ['Overview', 'Operations', 'People', 'Administration'];
+const NAV_GROUPS: NavGroup[] = ['Overview', 'People', 'Administration'];
 
 const NAV: {
   key: Page;
@@ -99,13 +78,6 @@ const NAV: {
   { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard', perm: 'Dashboard', group: 'Overview' },
   { key: 'tasks', icon: <OrderedListOutlined />, label: 'My Tasks', perm: 'Dashboard', group: 'Overview' },
   { key: 'notifications', icon: <BellOutlined />, label: 'Notifications', perm: 'Notifications', group: 'Overview' },
-  { key: 'catalog', icon: <AppstoreOutlined />, label: 'Catalog', perm: 'Catalog', group: 'Operations' },
-  { key: 'inventory', icon: <InboxOutlined />, label: 'Inventory', perm: 'Inventory', group: 'Operations' },
-  { key: 'bom', icon: <PartitionOutlined />, label: 'BOM & ATP', perm: 'BOM', group: 'Operations' },
-  { key: 'procurement', icon: <ShoppingCartOutlined />, label: 'Procurement', perm: 'Purchase', group: 'Operations' },
-  { key: 'production', icon: <ToolOutlined />, label: 'Production', perm: 'Production', group: 'Operations' },
-  { key: 'quotes', icon: <FileTextOutlined />, label: 'Quotes', perm: 'Quotations', group: 'Operations' },
-  { key: 'analyzer', icon: <ExperimentOutlined />, label: 'BOM Analyzer', perm: 'Reports', group: 'Operations' },
   { key: 'expenses', icon: <WalletOutlined />, label: 'Expense claims', perm: 'Expenses', group: 'People' },
   { key: 'overtime', icon: <FieldTimeOutlined />, label: 'Overtime', perm: 'Overtime', group: 'People' },
   { key: 'helpdesk', icon: <CustomerServiceOutlined />, label: 'Helpdesk', perm: 'Helpdesk', group: 'People' },
@@ -124,13 +96,6 @@ const PAGE_COMPONENTS: Record<Page, ComponentType> = {
   dashboard: DashboardPage,
   tasks: TasksPage,
   notifications: NotificationsPage,
-  catalog: CatalogPage,
-  inventory: InventoryPage,
-  bom: BOMPage,
-  procurement: ProcurementPage,
-  production: ProductionPage,
-  quotes: QuotesPage,
-  analyzer: AnalyzerPage,
   expenses: ExpensesPage,
   overtime: OvertimePage,
   helpdesk: HelpdeskPage,
@@ -347,7 +312,7 @@ export default function AppShell() {
     >
       <Input.Search
         className="app-search-input"
-        placeholder="Search orders, products, customers, employees…"
+        placeholder="Search orders, tasks, employees…"
         allowClear
         value={query}
         onChange={(e) => setQuery(e.target.value)}

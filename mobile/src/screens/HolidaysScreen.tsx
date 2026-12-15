@@ -13,7 +13,9 @@ import {
   EmptyState,
   ErrorBanner,
   ScreenSkeleton,
+  SearchBar,
   SectionHeader,
+  StatStrip,
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
@@ -56,6 +58,7 @@ export default function HolidaysScreen() {
   const [year, setYear] = useState(thisYear);
   const [form, setForm] = useState<Form | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   const query = useHolidays(year);
   const createHoliday = useHolidayCreate();
@@ -97,6 +100,11 @@ export default function HolidaysScreen() {
 
   const upcoming = holidays.filter((h) => h.date >= today);
   const next = upcoming[0] ?? null;
+  const visibleHolidays = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return holidays;
+    return holidays.filter((h) => `${h.name} ${h.kind} ${h.note ?? ''} ${h.date}`.toLowerCase().includes(q));
+  }, [holidays, search]);
 
   let lastMonth = '';
 
@@ -123,6 +131,15 @@ export default function HolidaysScreen() {
           onPress={() => setYear(thisYear + 1)}
         />
       </View>
+
+      <StatStrip
+        items={[
+          { label: `${year} holidays`, value: holidays.length, icon: 'calendar-outline', tone: colors.primary },
+          { label: 'Upcoming', value: upcoming.length, icon: 'sparkles-outline', tone: colors.warn },
+          { label: 'Showing', value: visibleHolidays.length, icon: 'search-outline', tone: colors.teal },
+        ]}
+      />
+      <SearchBar value={search} onChangeText={setSearch} placeholder="Search holidays" accessibilityLabel="Search holidays" containerStyle={styles.search} />
 
       {next ? (
         <Card style={styles.nextCard}>
@@ -198,10 +215,10 @@ export default function HolidaysScreen() {
       ) : null}
 
       <SectionHeader label={`${year} calendar`} />
-      {holidays.length === 0 ? (
-        <EmptyState icon="calendar-outline" title="No holidays listed" hint="Add the plant calendar above." />
+      {visibleHolidays.length === 0 ? (
+        <EmptyState icon="calendar-outline" title={search.trim() ? 'No matches' : 'No holidays listed'} hint={search.trim() ? 'Try a different holiday name.' : 'Add the plant calendar above.'} />
       ) : (
-        holidays.map((h) => {
+        visibleHolidays.map((h) => {
           const month = monthLabel(h.date);
           const header = month !== lastMonth ? month : null;
           lastMonth = month;
@@ -273,6 +290,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xxl },
   yearRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  search: { marginBottom: spacing.md },
   nextCard: {
     flexDirection: 'row',
     alignItems: 'center',

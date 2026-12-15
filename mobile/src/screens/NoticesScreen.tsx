@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -16,8 +16,11 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
+  PageHeader,
   ScreenSkeleton,
+  SearchBar,
   SectionHeader,
+  StatStrip,
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
@@ -36,6 +39,12 @@ export default function NoticesScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState({ title: '', body: '' });
+  const [search, setSearch] = useState('');
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return notices;
+    return notices.filter((n) => `${n.title} ${n.body ?? ''}`.toLowerCase().includes(q));
+  }, [notices, search]);
 
   const error = formError ?? noticesQuery.error?.message ?? postNotice.error?.message ?? null;
 
@@ -64,6 +73,15 @@ export default function NoticesScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.bannerWrap}>
+        <PageHeader eyebrow="Announcements" title="Company notices" subtitle="Official updates posted for everyone on the platform." />
+        <StatStrip
+          items={[
+            { label: 'Posted', value: notices.length, icon: 'megaphone-outline', tone: colors.primary },
+            { label: 'With details', value: notices.filter((n) => n.body?.trim()).length, icon: 'document-text-outline', tone: colors.info },
+            { label: 'Showing', value: visible.length, icon: 'search-outline', tone: colors.teal },
+          ]}
+        />
+        <SearchBar value={search} onChangeText={setSearch} placeholder="Search announcements" accessibilityLabel="Search announcements" />
         {error ? <ErrorBanner message={error} onRetry={() => void noticesQuery.refetch()} /> : null}
         {canPost ? (
           <Button
@@ -82,7 +100,7 @@ export default function NoticesScreen() {
       </View>
 
       <FlatList
-        data={notices}
+        data={visible}
         keyExtractor={(n) => String(n.id)}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
@@ -119,13 +137,13 @@ export default function NoticesScreen() {
                 <Button label="Publish" onPress={post} loading={postNotice.isPending} />
               </Card>
             ) : null}
-            <SectionHeader label={`Company · ${notices.length} posted`} />
+            <SectionHeader label={`Company · ${visible.length} posted`} />
           </>
         }
         ListEmptyComponent={
           <EmptyState
-            title="No announcements"
-            hint={canPost ? 'Post the first one for the floor.' : 'Nothing posted right now.'}
+            title={search.trim() ? 'No matches' : 'No announcements'}
+            hint={search.trim() ? 'Try a different title or keyword.' : canPost ? 'Post the first one for the floor.' : 'Nothing posted right now.'}
           />
         }
         renderItem={({ item }) => (

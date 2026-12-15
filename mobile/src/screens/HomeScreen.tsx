@@ -13,6 +13,7 @@ import {
   Divider,
   ErrorBanner,
   PriorityChip,
+  QuickLaunchGrid,
   ScreenSkeleton,
   SectionHeader,
 } from '../components/ui';
@@ -156,6 +157,20 @@ function HomeScreen() {
 
       {error && !offline ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
+      <SectionHeader label="Quick launch" />
+      <QuickLaunchGrid
+        items={[
+          { icon: 'finger-print-outline', title: 'Attendance', subtitle: 'Check in/out & roster', seed: 'Attendance', onPress: () => navigation.navigate('Attendance') },
+          { icon: 'calendar-outline', title: 'Leave', subtitle: 'Balance & apply', seed: 'Leave', onPress: () => navigation.navigate('Leave') },
+          { icon: 'time-outline', title: 'My shift', subtitle: 'Today & upcoming', seed: 'Shifts', onPress: () => navigation.navigate('Shifts') },
+          { icon: 'sparkles-outline', title: 'Holidays', subtitle: 'Plant calendar', seed: 'Holidays', onPress: () => navigation.navigate('Holidays') },
+          ...(can('Visits', 'view')
+            ? [{ icon: 'walk-outline' as IoniconName, title: 'Visits', subtitle: 'Host & track visitors', seed: 'Visits', onPress: () => navigation.navigate('Visits') }]
+            : []),
+          { icon: 'checkmark-circle-outline', title: 'My Work', subtitle: `${openTasks.length} open`, seed: 'Tasks', badge: openTasks.length || undefined, onPress: () => navigation.navigate('Tasks') },
+        ]}
+      />
+
       <View style={wide ? styles.columns : undefined}>
         <View style={wide ? styles.columnMain : undefined}>
       <SectionHeader label={current ? 'In progress' : 'Your work'} />
@@ -278,7 +293,7 @@ function HomeScreen() {
 
       <SectionHeader label="Quick actions" />
       <Card style={styles.card}>
-        <QuickAction icon="grid-outline" title="Open Work" subtitle="Attendance, leave, visits & more" onPress={() => navigation.navigate('Work')} />
+        <QuickAction icon="person-circle-outline" title="Profile" subtitle="Account & sign-in" onPress={() => navigation.navigate('Profile')} />
         <Divider />
         <QuickAction icon="checkmark-circle-outline" title="Review tasks" subtitle="Update progress and approvals" onPress={() => navigation.navigate('Tasks')} />
         <Divider />

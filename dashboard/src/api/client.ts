@@ -1,15 +1,7 @@
 import { API_BASE } from '../config';
 import type {
   Activity,
-  AnalyzerReport,
-  AtpResult,
   AuditEntry,
-  BomMeta,
-  BomProduct,
-  BomTreeNode,
-  BuyList,
-  CatalogItem,
-  CatalogProduct,
   CreatedUser,
   DashboardKpis,
   Department,
@@ -18,19 +10,11 @@ import type {
   EmployeeDashboardStats,
   EmployeeImportResult,
   FeedbackQuestion,
-  InventoryLedgerRow,
   LoginResponse,
   Notification,
-  ProductionOrder,
-  PurchaseOrder,
-  Quote,
   Role,
   RolePermissions,
   SearchResponse,
-  SessionInfo,
-  StockAlert,
-  StockRow,
-  Supplier,
   Task,
   TaskStatus,
   TrainingFeedbackForm,
@@ -214,7 +198,6 @@ export const api = {
 
   me: () => request<UserProfile>('/auth/me'),
 
-  sessions: () => request<{ items: SessionInfo[] }>('/auth/sessions'),
 
   /** Revoke the current session server-side; local clear happens anyway. */
   async logout(refresh?: string | null): Promise<void> {
@@ -300,75 +283,6 @@ export const api = {
   },
   employeeImportTemplate: () => requestBlob('/admin/employees/import-template'),
 
-  // ── Manufacturing spine ────────────────────────────────────────────
-  catalogProducts: (q = '', category = '') => {
-    const qs = new URLSearchParams();
-    if (q) qs.set('q', q);
-    if (category) qs.set('category', category);
-    const s = qs.toString();
-    return request<{ items: CatalogProduct[]; total: number }>(`/catalog/products${s ? `?${s}` : ''}`);
-  },
-  catalogCategories: () => request<{ items: string[]; total: number }>('/catalog/categories'),
-  catalogFamilies: () => request<{ items: { id: number; name: string }[]; total: number }>('/catalog/families'),
-  catalogItems: (q = '') =>
-    request<{ items: CatalogItem[]; total: number }>(`/catalog/items${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  catalogSuppliers: () => request<{ items: Supplier[]; total: number }>('/catalog/suppliers'),
-  createItem: (body: Record<string, unknown>) =>
-    request<CatalogItem>('/catalog/items', { method: 'POST', body: JSON.stringify(body) }),
-  createSupplier: (body: { name: string; contact?: string; lead_time_days_default?: number; rating?: number }) =>
-    request<{ id: number; name: string }>('/catalog/suppliers', { method: 'POST', body: JSON.stringify(body) }),
-
-  inventoryStock: () => request<{ items: StockRow[]; alerts: { count: number; items: StockAlert[] } }>('/inventory/stock'),
-  inventoryLedger: (itemId?: number, limit = 100) =>
-    request<{ items: InventoryLedgerRow[] }>(
-      `/inventory/ledger${itemId ? `?item_id=${itemId}` : `?limit=${limit}`}`,
-    ),
-  inventoryMovement: (body: { qty_delta: number; item_id?: number; item_code?: string; note?: string; trans_type?: string }) =>
-    request<{ ok: boolean; item_id: number; on_hand: number }>('/inventory/movement', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-
-  atpBuildable: () =>
-    request<{ products: AtpResult[]; ok: number; blocked: number; no_bom: number; total: number }>(
-      '/atp/buildable',
-    ),
-  atpWhatIf: (product_id: number, qty: number) =>
-    request<AtpResult>('/atp/what-if', { method: 'POST', body: JSON.stringify({ product_id, qty }) }),
-  bomProducts: () => request<{ items: BomProduct[]; ok: number; blocked: number; total: number }>('/bom/products'),
-  bomDetail: (productId: number) =>
-    request<{ meta: BomMeta; tree: BomTreeNode[]; atp: AtpResult }>(`/bom/products/${productId}`),
-  bomExplode: (productId: number) =>
-    request<{ items: { item_id: number; code: string; description: string; qty_per_unit: number }[] }>(
-      `/bom/products/${productId}/explode`,
-    ),
-  bomSetLine: (productId: number, body: { item_id: number; qty: number; scrap_pct?: number }) =>
-    request<{ ok: boolean; line_id: number }>(`/bom/products/${productId}/lines`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  bomDeleteLine: (lineId: number) => request<{ ok: boolean }>(`/bom/lines/${lineId}`, { method: 'DELETE' }),
-  bomNewRevision: (productId: number, name = '') =>
-    request<{ ok: boolean; header_id: number; rev_no: number }>(`/bom/products/${productId}/revisions`, {
-      method: 'POST',
-      body: JSON.stringify({ name }),
-    }),
-  bomActivateRevision: (headerId: number) =>
-    request<{ ok: boolean; rev_no: number }>(`/bom/revisions/${headerId}/activate`, { method: 'POST' }),
-
-  buyList: (product_id: number, qty: number) =>
-    request<BuyList>('/procurement/buy-list', { method: 'POST', body: JSON.stringify({ product_id, qty }) }),
-  purchaseOrders: () => request<{ items: PurchaseOrder[] }>('/procurement/purchase-orders'),
-  purchaseOrder: (id: number) => request<PurchaseOrder>(`/procurement/purchase-orders/${id}`),
-  createPurchaseOrder: (body: { supplier_id: number; lines: { item_id: number; qty: number; unit_price?: number | null }[]; note?: string }) =>
-    request<PurchaseOrder>('/procurement/purchase-orders', { method: 'POST', body: JSON.stringify(body) }),
-  issuePurchaseOrder: (id: number) => request<PurchaseOrder>(`/procurement/purchase-orders/${id}/issue`, { method: 'POST' }),
-  receivePurchaseOrder: (id: number, lines: { line_id: number; qty: number }[]) =>
-    request<{ ok: boolean; result: { received: unknown[]; status: string } }>(`/procurement/purchase-orders/${id}/receive`, {
-      method: 'POST',
-      body: JSON.stringify({ lines }),
-    }),
-
   // ── HR self-service ─────────────────────────────────────────────────
   expensesMe: () => request<import('./types').ExpenseClaim[]>('/expenses/me'),
   expensesApprovals: () => request<import('./types').ExpenseClaim[]>('/expenses/approvals'),
@@ -403,22 +317,6 @@ export const api = {
     const qs = q ? `?q=${encodeURIComponent(q)}` : '';
     return request<import('./types').DirectoryEntry[]>(`/directory${qs}`);
   },
-  cancelPurchaseOrder: (id: number) => request<{ ok: boolean; status: string }>(`/procurement/purchase-orders/${id}/cancel`, { method: 'POST' }),
-
-  productionOrders: () => request<{ items: ProductionOrder[] }>('/production/orders'),
-  createProductionOrder: (body: { product_id: number; qty: number; due_date?: string }) =>
-    request<ProductionOrder>('/production/orders', { method: 'POST', body: JSON.stringify(body) }),
-  releaseProductionOrder: (id: number) => request<{ ok: boolean; status: string }>(`/production/orders/${id}/release`, { method: 'POST' }),
-  issueProductionMaterial: (id: number) =>
-    request<{ ok: boolean; issued: unknown[] }>(`/production/orders/${id}/issue-material`, { method: 'POST' }),
-  setProductionStatus: (id: number, status: string) =>
-    request<{ ok: boolean; status: string }>(`/production/orders/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
-
-  quotes: () => request<{ items: Quote[] }>('/quotes'),
-  createQuote: (body: { product_id: number; qty: number; customer_name?: string; customer_phone?: string; unit_price?: number | null; notes?: string }) =>
-    request<Quote>('/quotes', { method: 'POST', body: JSON.stringify(body) }),
-  confirmQuote: (id: number) => request<{ ok: boolean; quote_id: number; order_no: string; order_id: number }>(`/quotes/${id}/confirm`, { method: 'POST' }),
-
   // ── TRAINING & FEEDBACK ────────────────────────────────────────────────
   trainingSessions: () => request<{ items: TrainingSession[] }>('/training/sessions'),
   trainingSession: (id: number) => request<TrainingSession>(`/training/sessions/${id}`),
@@ -473,17 +371,4 @@ export const api = {
     return request<{ items: TrainingFeedbackResponse[] }>(`/training/feedback/responses${s ? `?${s}` : ''}`);
   },
 
-  analyzeBom: async (inventory: File, master: File, overrides: Record<string, string> = {}) => {
-    const fd = new FormData();
-    fd.append('inventory', inventory);
-    fd.append('master', master);
-    for (const [k, v] of Object.entries(overrides)) if (v) fd.append(k, v);
-    return request<AnalyzerReport>('/analyzer/analyze', { method: 'POST', body: fd });
-  },
-  analyzeExport: (products: AnalyzerReport['products'], format: 'xlsx' | 'csv'): Promise<Blob> =>
-    requestBlob('/analyzer/export', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ products, format }),
-    }),
 };

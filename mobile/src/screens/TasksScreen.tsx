@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 
 import { useMyTasks, useSetTaskStatus } from '../api/hooks';
 import type { Task, TaskStatus } from '../api/types';
@@ -13,7 +14,9 @@ import {
   ErrorBanner,
   PriorityChip,
   ScreenSkeleton,
+  ServiceRow,
 } from '../components/ui';
+import { useAuth } from '../auth/AuthContext';
 import { colors, formatDate, spacing, typography } from '../theme';
 
 type Filter = 'active' | 'all' | 'done';
@@ -40,6 +43,8 @@ function dueMeta(due: string | null): { text: string; overdue: boolean } {
 }
 
 export default function TasksScreen() {
+  const navigation = useNavigation<any>();
+  const { can } = useAuth();
   const [filter, setFilter] = useState<Filter>('active');
   const [busyId, setBusyId] = useState<number | null>(null);
 
@@ -105,6 +110,18 @@ export default function TasksScreen() {
           />
         ))}
       </View>
+
+      {can('Training', 'view') ? (
+        <View style={styles.shortcut}>
+          <ServiceRow
+            icon="chatbubble-outline"
+            title="Training Feedback"
+            subtitle="Rate and review completed sessions"
+            seed="TrainingFeedback"
+            onPress={() => navigation.navigate('TrainingFeedback')}
+          />
+        </View>
+      ) : null}
 
       {errorMessage ? (
         <View style={styles.bannerWrap}>
@@ -203,6 +220,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   tabs: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
+  shortcut: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   bannerWrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   list: { padding: spacing.md, paddingTop: 0, paddingBottom: spacing.xxl },
   card: { marginBottom: spacing.md },

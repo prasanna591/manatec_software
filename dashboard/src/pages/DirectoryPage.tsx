@@ -42,7 +42,7 @@ export default function DirectoryPage() {
       key: 'name',
       render: (_, r) => (
         <Space>
-          <Avatar size="small" icon={<UserOutlined />} style={{ background: '#1d4ed8' }} />
+          <Avatar size="small" icon={<UserOutlined />} style={{ background: 'var(--color-accent)' }} />
           <div>
             <div style={{ fontWeight: 600 }}>{r.name}</div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.code}</Typography.Text>

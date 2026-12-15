@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -22,9 +22,13 @@ import {
   EmptyState,
   ErrorBanner,
   PriorityChip,
+  PageHeader,
   ScreenSkeleton,
+  SearchBar,
   SectionHeader,
+  StatStrip,
   TextField,
+  type StatStripItem,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
 import { colors, formWidth, spacing, typography } from '../theme';
@@ -63,6 +67,7 @@ export default function HelpdeskScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [resolving, setResolving] = useState<number | null>(null);
   const [resolution, setResolution] = useState('');
+  const [search, setSearch] = useState('');
 
   const refresh = useCallback(() => {
     void me.refetch();
@@ -72,6 +77,24 @@ export default function HelpdeskScreen() {
 
   const mine = me.data ?? [];
   const open = queue.data ?? [];
+
+  const matches = useCallback(
+    (ticket: HelpdeskTicket) => {
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+      return [ticket.subject, ticket.description, ticket.category, ticket.priority, ticket.status, ticket.ticket_no, ticket.employee_name, ticket.department_name]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q);
+    },
+    [search],
+  );
+  const mineVisible = useMemo(() => mine.filter(matches), [mine, matches]);
+  const queueVisible = useMemo(() => open.filter(matches), [open, matches]);
+  const mineOpen = mine.filter((t) => t.status === 'open' || t.status === 'in_progress').length;
+  const mineResolved = mine.filter((t) => t.status === 'resolved' || t.status === 'closed').length;
+  const queueStat: StatStripItem = { label: 'Queue', value: open.length, icon: 'people-outline', tone: colors.primary };
 
   const submit = useCallback(() => {
     if (!form) return;
@@ -117,6 +140,22 @@ export default function HelpdeskScreen() {
       }
     >
       {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
+
+      <PageHeader
+        eyebrow="Support"
+        title="Helpdesk"
+        subtitle="Raise a ticket or follow support work in one place."
+        right={<Ionicons name="headset" size={26} color={colors.primary} />}
+      />
+      <StatStrip
+        items={[
+          { label: 'My open', value: mineOpen, icon: 'ticket-outline', tone: colors.warn },
+          { label: 'In progress', value: mine.filter((t) => t.status === 'in_progress').length, icon: 'construct-outline', tone: colors.info },
+          ...(isHandler ? [queueStat] : []),
+          { label: 'Resolved', value: mineResolved, icon: 'checkmark-circle-outline', tone: colors.ok },
+        ]}
+      />
+      <SearchBar value={search} onChangeText={setSearch} placeholder="Search tickets, categories, people" accessibilityLabel="Search helpdesk tickets" containerStyle={styles.search} />
 
       <Button
         label={form ? 'Cancel' : '+ Raise a ticket'}
@@ -184,15 +223,15 @@ export default function HelpdeskScreen() {
 
       {isHandler ? (
         <>
-          <SectionHeader label={`Support queue · ${open.length}`} />
-          {open.length === 0 ? (
+          <SectionHeader label={`Support queue · ${queueVisible.length}`} />
+          {queueVisible.length === 0 ? (
             <EmptyState
               icon="checkmark-done-outline"
-              title="Queue is clear"
-              hint="No open tickets need attention right now."
+              title={search.trim() ? 'No matching tickets' : 'Queue is clear'}
+              hint={search.trim() ? 'Try a different subject, category or person.' : 'No open tickets need attention right now.'}
             />
           ) : (
-            open.map((ticket) => (
+            queueVisible.map((ticket) => (
               <TicketCard
                 key={ticket.id}
                 ticket={ticket}
@@ -263,15 +302,15 @@ export default function HelpdeskScreen() {
         </>
       ) : null}
 
-      <SectionHeader label="My tickets" />
-      {mine.length === 0 ? (
+      <SectionHeader label={`My tickets · ${mineVisible.length}`} />
+      {mineVisible.length === 0 ? (
         <EmptyState
           icon="headset-outline"
-          title="No tickets raised"
-          hint="Raise a ticket above for IT, HR or facilities."
+          title={search.trim() ? 'No matching tickets' : 'No tickets raised'}
+          hint={search.trim() ? 'Try a different search.' : 'Raise a ticket above for IT, HR or facilities.'}
         />
       ) : (
-        mine.map((ticket) => (
+        mineVisible.map((ticket) => (
           <TicketCard
             key={ticket.id}
             ticket={ticket}
@@ -335,6 +374,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xxl },
+  search: { marginBottom: spacing.md },
   cta: { marginBottom: spacing.md },
   form: { ...formWidth, marginBottom: spacing.md },
   field: { marginBottom: spacing.md },

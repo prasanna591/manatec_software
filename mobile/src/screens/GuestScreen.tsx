@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -12,8 +12,11 @@ import {
   EmptyState,
   ErrorBanner,
   Monogram,
+  PageHeader,
   ScreenSkeleton,
+  SearchBar,
   SectionHeader,
+  StatStrip,
   TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks/useRefreshOnFocus';
@@ -40,6 +43,7 @@ export default function GuestScreen() {
   const [filter, setFilter] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', purpose: '', host: '' });
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -108,9 +112,23 @@ export default function GuestScreen() {
     [guestCheckout],
   );
 
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return visits;
+    return visits.filter((v) =>
+      [v.visitor_name, v.visit_no, v.purpose, v.host_name, v.phone, v.department_name]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [visits, search]);
+
   if (loading) return <ScreenSkeleton label="Loading visitor log" rows={6} />;
 
   const pendingCount = visits.filter((v) => v.status === 'pending').length;
+  const onSiteCount = visits.filter((v) => v.status === 'admitted').length;
+  const leftCount = visits.filter((v) => v.status === 'checked_out').length;
 
   return (
     <View style={styles.screen}>
@@ -131,7 +149,7 @@ export default function GuestScreen() {
       </View>
 
       <FlatList
-        data={visits}
+        data={visible}
         keyExtractor={(v) => String(v.id)}
         contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
@@ -144,6 +162,15 @@ export default function GuestScreen() {
         }
         ListHeaderComponent={
           <>
+            <PageHeader eyebrow="Gate" title="Guest visits" subtitle="Register, admit and check out visitors." />
+            <StatStrip
+              items={[
+                { label: 'Awaiting gate', value: pendingCount, icon: 'time-outline', tone: colors.warn },
+                { label: 'On site', value: onSiteCount, icon: 'people-outline', tone: colors.ok },
+                { label: 'Left', value: leftCount, icon: 'log-out-outline', tone: colors.muted },
+              ]}
+            />
+            <SearchBar value={search} onChangeText={setSearch} placeholder="Search visitor, host or purpose" accessibilityLabel="Search guest visits" containerStyle={styles.search} />
             {showForm ? (
               <Card level={2} style={styles.form}>
                 <SectionHeader label="Visitor details" />
@@ -193,7 +220,7 @@ export default function GuestScreen() {
               ))}
             </View>
 
-            <SectionHeader label={`${visits.length} visits · ${pendingCount} awaiting gate`} />
+            <SectionHeader label={`${visible.length} visits · ${pendingCount} awaiting gate`} />
             {!isSecurity ? (
               <Text style={styles.scopeNote}>
                 You see the visits you registered or host. Security staff clear visitors at the gate.
@@ -202,7 +229,7 @@ export default function GuestScreen() {
           </>
         }
         ListEmptyComponent={
-          <EmptyState title="No visits here" hint="Nothing matches this filter right now." />
+          <EmptyState title={search.trim() ? 'No matches' : 'No visits here'} hint={search.trim() ? 'Try a different visitor, host or purpose.' : 'Nothing matches this filter right now.'} />
         }
         renderItem={({ item }) => (
           <Card style={styles.card}>
@@ -269,6 +296,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bannerWrap: { paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: spacing.md },
   list: { padding: spacing.md, paddingBottom: spacing.xxl },
+  search: { marginBottom: spacing.md },
   form: { ...formWidth, marginBottom: spacing.lg },
   field: { marginBottom: spacing.md },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },

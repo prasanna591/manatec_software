@@ -21,22 +21,7 @@ def _today() -> str:
 
 
 def _kpis(db: Session, user: User, scoped: bool) -> dict:
-    items = {r["code"]: r for r in get_cached(db, "item")}
-    stock = get_cached(db, "stock")
     orders = get_cached(db, "sales_order")
-    production = get_cached(db, "production_order")
-
-    on_hand: dict[str, int] = {}
-    for s in stock:
-        on_hand[s["item"]] = on_hand.get(s["item"], 0) + s["on_hand"]
-
-    short_items = [c for c, it in items.items() if on_hand.get(c, 0) < it["min_stock"]]
-    healthy = len(items) - len(short_items)
-    inventory_pct = round(100 * healthy / len(items), 1) if items else 100.0
-
-    total_qty = sum(p["qty"] for p in production) or 1
-    done_qty = sum(p["completed_qty"] for p in production)
-    production_pct = round(100 * done_qty / total_qty, 1)
 
     delayed = [
         o for o in orders
@@ -51,11 +36,8 @@ def _kpis(db: Session, user: User, scoped: bool) -> dict:
     return {
         "orders": len(orders),
         "orders_open": sum(1 for o in orders if o["status"] not in ("dispatched", "closed")),
-        "production_pct": production_pct,
-        "inventory_pct": inventory_pct,
         "pending_tasks": pending_tasks,
         "delayed_orders": len(delayed),
-        "material_alerts": len(short_items),
         "as_of": datetime.now(timezone.utc).isoformat(),
     }
 

@@ -27,6 +27,7 @@ import {
   KeyValue,
   ListSkeleton,
   Monogram,
+  PageHeader,
   Row,
   SectionHeader,
   StatTile,
@@ -170,6 +171,7 @@ export default function VisitsScreen() {
         }
         ListHeaderComponent={
           <>
+            <PageHeader eyebrow="My day" title="Visits" subtitle="Raise, host and close buyer and visitor visits." />
             {summary ? (
               <View style={styles.tiles}>
                 <StatTile label="Today" value={summary.today} tone={colors.primary} />

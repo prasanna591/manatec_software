@@ -9,9 +9,10 @@ import {
   EmptyState,
   ErrorBanner,
   Monogram,
+  PageHeader,
   ScreenSkeleton,
+  SearchBar,
   SectionHeader,
-  TextField,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
 import { colors, spacing, typography } from '../theme';
@@ -47,13 +48,12 @@ export default function DirectoryScreen() {
             <ErrorBanner message={directory.error.message} onRetry={refresh} />
           ) : null}
 
-          <TextField
-            label="Search people"
+          <PageHeader eyebrow="People" title="Directory" subtitle="Find colleagues by name, code, department or email." />
+          <SearchBar
             value={query}
             onChangeText={setQuery}
             placeholder="Name, employee code or email"
-            autoCorrect={false}
-            autoCapitalize="none"
+            accessibilityLabel="Search people"
             containerStyle={styles.search}
           />
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 
 import { useMarkRead, useNotifications } from '../api/hooks';
 import type { Notification } from '../api/types';
@@ -7,9 +8,13 @@ import {
   Chip,
   EmptyState,
   ErrorBanner,
+  Card,
+  Divider,
   ListSkeleton,
   PriorityChip,
+  ServiceRow,
 } from '../components/ui';
+import { useAuth } from '../auth/AuthContext';
 import { useRefreshOnFocus } from '../hooks';
 import { ripple } from '../motion';
 import { colors, formatDateTime, priorityColor, radius, spacing, typography, withAlpha } from '../theme';
@@ -18,6 +23,8 @@ import { setUnread } from '../unread';
 type Tab = 'all' | 'unread';
 
 export default function NotificationsScreen() {
+  const navigation = useNavigation<any>();
+  const { can } = useAuth();
   const [tab, setTab] = useState<Tab>('all');
 
   const {
@@ -73,6 +80,20 @@ export default function NotificationsScreen() {
           />
         ))}
       </View>
+
+      {(can('Notifications', 'view') || can('Helpdesk', 'view')) ? (
+        <View style={styles.shortcuts}>
+          <Card level={1} style={styles.shortcutsCard}>
+            {can('Notifications', 'view') ? (
+              <ServiceRow icon="megaphone-outline" title="Company notices" subtitle="Official announcements" seed="Notices" onPress={() => navigation.navigate('Notices')} />
+            ) : null}
+            {can('Notifications', 'view') && can('Helpdesk', 'view') ? <Divider /> : null}
+            {can('Helpdesk', 'view') ? (
+              <ServiceRow icon="headset-outline" title="Helpdesk" subtitle="IT, HR & facilities support" seed="Helpdesk" onPress={() => navigation.navigate('Helpdesk')} />
+            ) : null}
+          </Card>
+        </View>
+      ) : null}
 
       {error ? (
         <View style={styles.bannerWrap}>
@@ -140,6 +161,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   tabs: { flexDirection: 'row', padding: spacing.md, gap: spacing.sm },
+  shortcuts: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  shortcutsCard: { padding: spacing.sm },
   bannerWrap: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   list: { padding: spacing.md, paddingTop: 0, paddingBottom: spacing.xxl },
   card: {

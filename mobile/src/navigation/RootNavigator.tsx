@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -25,11 +25,14 @@ import BiometricScreen from '../screens/BiometricScreen';
 import HomeScreen from '../screens/HomeScreen';
 import TasksScreen from '../screens/TasksScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
-import ServicesScreen from '../screens/ServicesScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import {
+  ALERT_SERVICES,
+  HOME_SERVICES,
+  PROFILE_SERVICES,
   SERVICE_ROUTES,
   SERVICES,
+  TASK_SERVICES,
   type IoniconName,
   type ServiceRoute,
 } from './services';
@@ -40,7 +43,6 @@ export type { ServiceRoute } from './services';
 const TABS: Record<string, { active: IoniconName; inactive: IoniconName }> = {
   Home: { active: 'home', inactive: 'home-outline' },
   Tasks: { active: 'checkmark-circle', inactive: 'checkmark-circle-outline' },
-  Work: { active: 'grid', inactive: 'grid-outline' },
   Notifications: { active: 'notifications', inactive: 'notifications-outline' },
   Profile: { active: 'person-circle', inactive: 'person-circle-outline' },
 };
@@ -113,20 +115,24 @@ function OfflineGate({
   );
 }
 
-function ServicesStack() {
+function TabStack({
+  initialName,
+  Root,
+  serviceNames,
+}: {
+  initialName: string;
+  Root: ComponentType<any>;
+  serviceNames: ServiceRoute[];
+}) {
   const { can } = useAuth();
   const visible = useMemo(
-    () =>
-      SERVICES.filter((s) => {
-        if (s.perm && !can(s.perm, 'view')) return false;
-        return true;
-      }),
-    [can],
+    () => SERVICES.filter((service) => serviceNames.includes(service.name) && (!service.perm || can(service.perm, 'view'))),
+    [can, serviceNames],
   );
 
   return (
     <Stack.Navigator
-      initialRouteName="WorkIndex"
+      initialRouteName={initialName}
       screenOptions={({ navigation }) => ({
         headerTitleStyle: { fontWeight: '700' },
         headerShadowVisible: false,
@@ -146,21 +152,33 @@ function ServicesStack() {
         ),
       })}
     >
-      <Stack.Screen
-        name="WorkIndex"
-        component={ServicesScreen}
-        options={{ title: 'Work', headerShown: false }}
-      />
-      {visible.map((s) => (
+      <Stack.Screen name={initialName} component={Root} options={{ headerShown: false }} />
+      {visible.map((service) => (
         <Stack.Screen
-          key={s.name}
-          name={s.name}
-          component={SERVICE_ROUTES[s.name].component}
-          options={{ title: SERVICE_ROUTES[s.name].title }}
+          key={service.name}
+          name={service.name}
+          component={SERVICE_ROUTES[service.name].component}
+          options={{ title: SERVICE_ROUTES[service.name].title }}
         />
       ))}
     </Stack.Navigator>
   );
+}
+
+function HomeStack() {
+  return <TabStack initialName="HomeDashboard" Root={HomeScreen} serviceNames={HOME_SERVICES} />;
+}
+
+function TasksStack() {
+  return <TabStack initialName="TasksRoot" Root={TasksScreen} serviceNames={TASK_SERVICES} />;
+}
+
+function AlertsStack() {
+  return <TabStack initialName="AlertsRoot" Root={NotificationsScreen} serviceNames={ALERT_SERVICES} />;
+}
+
+function ProfileStack() {
+  return <TabStack initialName="ProfileRoot" Root={ProfileScreen} serviceNames={PROFILE_SERVICES} />;
 }
 
 function MainTabs() {
@@ -168,10 +186,7 @@ function MainTabs() {
   return (
     <Tabs.Navigator
       screenOptions={{
-        headerTitleStyle: { fontWeight: '700' },
-        headerShadowVisible: false,
-        headerStyle: { backgroundColor: colors.card },
-        headerTintColor: colors.text,
+        headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textLight,
         tabBarHideOnKeyboard: true,
@@ -186,24 +201,11 @@ function MainTabs() {
         },
       }}
     >
-      <Tabs.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{ title: 'Home', tabBarIcon: tabIcon('Home') }}
-      />
-      <Tabs.Screen
-        name="Tasks"
-        component={TasksScreen}
-        options={{ title: 'My Tasks', tabBarIcon: tabIcon('Tasks') }}
-      />
-      <Tabs.Screen
-        name="Work"
-        component={ServicesStack}
-        options={{ title: 'Work', headerShown: false, tabBarIcon: tabIcon('Work') }}
-      />
+      <Tabs.Screen name="Home" component={HomeStack} options={{ title: 'Home', tabBarIcon: tabIcon('Home') }} />
+      <Tabs.Screen name="Tasks" component={TasksStack} options={{ title: 'My Work', tabBarIcon: tabIcon('Tasks') }} />
       <Tabs.Screen
         name="Notifications"
-        component={NotificationsScreen}
+        component={AlertsStack}
         options={{
           title: 'Alerts',
           tabBarIcon: tabIcon('Notifications'),
@@ -211,11 +213,7 @@ function MainTabs() {
           tabBarBadgeStyle: { backgroundColor: colors.danger, fontSize: 10 },
         }}
       />
-      <Tabs.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{ title: 'Profile', tabBarIcon: tabIcon('Profile') }}
-      />
+      <Tabs.Screen name="Profile" component={ProfileStack} options={{ title: 'Profile', tabBarIcon: tabIcon('Profile') }} />
     </Tabs.Navigator>
   );
 }
@@ -230,27 +228,38 @@ const linking: LinkingOptions<any> = {
   prefixes: ['manatec://', 'https://manatec.app'],
   config: {
     screens: {
-      Home: 'home',
-      Tasks: 'tasks',
-      Work: {
+      Home: {
         screens: {
-          WorkIndex: 'work',
+          HomeDashboard: 'home',
           Attendance: 'work/attendance',
           Leave: 'work/leave',
           Shifts: 'work/shifts',
           Holidays: 'work/holidays',
-          Expenses: 'work/expenses',
-          Overtime: 'work/overtime',
-          Helpdesk: 'work/helpdesk',
-          Directory: 'work/directory',
           Visits: 'work/visits',
-          Guests: 'work/guests',
-          Notices: 'work/notices',
+        },
+      },
+      Tasks: {
+        screens: {
+          TasksRoot: 'tasks',
           TrainingFeedback: 'work/training-feedback',
         },
       },
-      Notifications: 'notifications',
-      Profile: 'profile',
+      Notifications: {
+        screens: {
+          AlertsRoot: 'notifications',
+          Notices: 'work/notices',
+          Helpdesk: 'work/helpdesk',
+        },
+      },
+      Profile: {
+        screens: {
+          ProfileRoot: 'profile',
+          Expenses: 'work/expenses',
+          Overtime: 'work/overtime',
+          Directory: 'work/directory',
+          Guests: 'work/guests',
+        },
+      },
     },
   },
 };

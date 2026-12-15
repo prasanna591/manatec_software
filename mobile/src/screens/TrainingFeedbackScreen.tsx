@@ -20,8 +20,9 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
+  PageHeader,
   ScreenSkeleton,
-  SectionHeader,
+  StatStrip,
 } from '../components/ui';
 import { useRefreshOnFocus } from '../hooks';
 import { colors, radius, spacing, typography } from '../theme';
@@ -304,10 +305,18 @@ export default function TrainingFeedbackScreen() {
       ListHeaderComponent={
         <View style={styles.header}>
           {error ? <ErrorBanner message={error} onRetry={refresh} /> : null}
-          <SectionHeader label="Training Feedback" />
-          <Text style={styles.subtitle}>
-            Complete the feedback form for each training session you attended.
-          </Text>
+          <PageHeader
+            eyebrow="My Work"
+            title="Training Feedback"
+            subtitle="Complete the feedback form for each training session you attended."
+          />
+          <StatStrip
+            items={[
+              { label: 'Pending forms', value: formList.length, icon: 'chatbubble-outline', tone: colors.primary },
+              { label: 'Ready', value: formList.filter((f) => isFormComplete(f)).length, icon: 'checkmark-circle-outline', tone: colors.ok },
+              { label: 'Questions', value: formList.reduce((sum, f) => sum + f.questions.length, 0), icon: 'list-outline', tone: colors.info },
+            ]}
+          />
         </View>
       }
       renderItem={({ item }) => {

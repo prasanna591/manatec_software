@@ -1,15 +1,11 @@
-import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { api } from '../api/client';
-import type { SessionInfo } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { Button, Card, Divider, KeyValue, Monogram, SectionHeader } from '../components/ui';
+import { Button, Card, Divider, KeyValue, Monogram, SectionHeader, ServiceRow } from '../components/ui';
 import {
   colors,
-  formatDateTime,
   NOT_SET,
   radius,
   spacing,
@@ -18,8 +14,10 @@ import {
 } from '../theme';
 
 export default function ProfileScreen() {
+  const navigation = useNavigation<any>();
   const {
     user,
+    can,
     signOut,
     signOutAll,
     biometricAvailable,
@@ -27,26 +25,6 @@ export default function ProfileScreen() {
     enableBiometrics,
     disableBiometrics,
   } = useAuth();
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-
-  // Device/session list (AGENT.md §3). Best-effort: never blocks the screen.
-  // Refetches on focus so a session created on another device appears quickly.
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-      api
-        .sessions()
-        .then((r) => {
-          if (alive) setSessions(r.items.filter((s) => s.active));
-        })
-        .catch(() => {
-          if (alive) setSessions([]);
-        });
-      return () => {
-        alive = false;
-      };
-    }, []),
-  );
 
   if (!user) return null;
 
@@ -58,6 +36,8 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .join('')
     .toUpperCase();
+  const showSelfService = can('Expenses', 'view') || can('Overtime', 'view');
+  const showPeopleAccess = can('Directory', 'view') || can('Guests', 'view');
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -87,30 +67,35 @@ export default function ProfileScreen() {
         <KeyValue label="Permission grants" value={`${user.permissions.length}`} />
       </Card>
 
-      <SectionHeader label={`Active devices (${sessions.length})`} />
-      <Card style={styles.card}>
-        {sessions.length === 0 ? (
-          <Text style={styles.sessionEmpty}>No active sessions listed.</Text>
-        ) : (
-          sessions.map((s, i) => (
-            <View key={s.id}>
-              {i > 0 ? <Divider /> : null}
-              <View style={styles.sessionRow}>
-                <Ionicons name="phone-portrait-outline" size={16} color={colors.muted} />
-                <View style={styles.sessionText}>
-                  <Text style={styles.sessionTitle} numberOfLines={1}>
-                    {s.device || s.user_agent || 'Unknown device'}
-                  </Text>
-                  <Text style={styles.sessionMeta} numberOfLines={1}>
-                    {s.ip ? `${s.ip} · ` : ''}
-                    {s.last_used_at ? `last used ${formatDateTime(s.last_used_at)}` : 'current'}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          ))
-        )}
-      </Card>
+      {showSelfService ? (
+        <>
+          <SectionHeader label="Self-service" />
+          <Card style={styles.card}>
+            {can('Expenses', 'view') ? (
+              <ServiceRow icon="receipt-outline" title="Expense claims" subtitle="Reimbursements & approval status" seed="Expenses" onPress={() => navigation.navigate('Expenses')} />
+            ) : null}
+            {can('Expenses', 'view') && can('Overtime', 'view') ? <Divider /> : null}
+            {can('Overtime', 'view') ? (
+              <ServiceRow icon="time-outline" title="Overtime" subtitle="Request extra hours & track approval" seed="Overtime" onPress={() => navigation.navigate('Overtime')} />
+            ) : null}
+          </Card>
+        </>
+      ) : null}
+
+      {showPeopleAccess ? (
+        <>
+          <SectionHeader label="People & access" />
+          <Card style={styles.card}>
+            {can('Directory', 'view') ? (
+              <ServiceRow icon="people-outline" title="Directory" subtitle="Find a colleague & contact" seed="Directory" onPress={() => navigation.navigate('Directory')} />
+            ) : null}
+            {can('Directory', 'view') && can('Guests', 'view') ? <Divider /> : null}
+            {can('Guests', 'view') ? (
+              <ServiceRow icon="people-outline" title="Guest visits" subtitle="Register visitors & gate security" seed="Guests" onPress={() => navigation.navigate('Guests')} />
+            ) : null}
+          </Card>
+        </>
+      ) : null}
 
       {biometricAvailable ? (
         <>
@@ -180,11 +165,6 @@ const styles = StyleSheet.create({
   roleChipText: { color: '#ffffff', fontSize: 12, fontWeight: '800', letterSpacing: 0.6 },
   card: { marginBottom: spacing.md },
   footnote: { ...typography.caption, textAlign: 'center', marginTop: spacing.sm },
-  sessionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  sessionText: { flex: 1 },
-  sessionTitle: { ...typography.body, fontWeight: '600' },
-  sessionMeta: { ...typography.caption, marginTop: 2 },
-  sessionEmpty: { ...typography.bodyMuted, paddingVertical: spacing.sm },
   signOut: { marginTop: spacing.lg },
   signOutAll: { marginTop: spacing.sm },
   bioRow: {

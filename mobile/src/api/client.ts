@@ -26,7 +26,6 @@ import type {
   RegularizationsResponse,
   Roster,
   SearchResponse,
-  SessionInfo,
   Task,
   TaskStatus,
   TrainingFeedbackForm,
@@ -334,9 +333,6 @@ export const api = {
   },
 
   me: () => request<UserProfile>('/auth/me'),
-
-  /** Device/session list for the signed-in user. */
-  sessions: () => request<{ items: SessionInfo[] }>('/auth/sessions'),
 
   /**
    * Revoke the current session server-side, then the caller clears local

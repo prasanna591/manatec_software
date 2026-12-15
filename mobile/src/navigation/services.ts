@@ -31,12 +31,20 @@ export const SERVICE_ROUTES = {
 } as const;
 
 export type ServiceRoute = keyof typeof SERVICE_ROUTES;
-export type ServiceGroup = 'People' | 'Company';
+export type ServiceGroup = 'My day' | 'My work' | 'Alerts & support' | 'Self-service';
 
 export const SERVICE_GROUPS: { key: ServiceGroup; label: string }[] = [
-  { key: 'People', label: 'People & support' },
-  { key: 'Company', label: 'Company' },
+  { key: 'My day', label: 'My day' },
+  { key: 'My work', label: 'My work' },
+  { key: 'Alerts & support', label: 'Alerts & support' },
+  { key: 'Self-service', label: 'Self-service' },
 ];
+
+/** Services are owned by a tab stack on mobile; the web shell lists the same set flat. */
+export const HOME_SERVICES: ServiceRoute[] = ['Attendance', 'Leave', 'Shifts', 'Holidays', 'Visits'];
+export const TASK_SERVICES: ServiceRoute[] = ['TrainingFeedback'];
+export const ALERT_SERVICES: ServiceRoute[] = ['Notices', 'Helpdesk'];
+export const PROFILE_SERVICES: ServiceRoute[] = ['Expenses', 'Overtime', 'Directory', 'Guests'];
 
 export interface ServiceMeta {
   name: ServiceRoute;
@@ -46,16 +54,16 @@ export interface ServiceMeta {
 }
 
 export const SERVICES: ServiceMeta[] = [
-  { name: 'Attendance', icon: 'finger-print-outline', group: 'People' },
-  { name: 'Leave', icon: 'calendar-outline', group: 'People' },
-  { name: 'Shifts', icon: 'time-outline', group: 'People' },
-  { name: 'Holidays', icon: 'sparkles-outline', group: 'People' },
-  { name: 'Expenses', icon: 'receipt-outline', perm: 'Expenses', group: 'People' },
-  { name: 'Overtime', icon: 'time-outline', perm: 'Overtime', group: 'People' },
-  { name: 'Helpdesk', icon: 'headset-outline', perm: 'Helpdesk', group: 'People' },
-  { name: 'Directory', icon: 'people-outline', perm: 'Directory', group: 'People' },
-  { name: 'TrainingFeedback', icon: 'chatbubble-outline', perm: 'Training', group: 'People' },
-  { name: 'Notices', icon: 'megaphone-outline', perm: 'Notifications', group: 'Company' },
-  { name: 'Visits', icon: 'walk-outline', perm: 'Visits', group: 'Company' },
-  { name: 'Guests', icon: 'people-outline', perm: 'Guests', group: 'Company' },
+  { name: 'Attendance', icon: 'finger-print-outline', group: 'My day' },
+  { name: 'Leave', icon: 'calendar-outline', group: 'My day' },
+  { name: 'Shifts', icon: 'time-outline', group: 'My day' },
+  { name: 'Holidays', icon: 'sparkles-outline', group: 'My day' },
+  { name: 'Visits', icon: 'walk-outline', perm: 'Visits', group: 'My day' },
+  { name: 'TrainingFeedback', icon: 'chatbubble-outline', perm: 'Training', group: 'My work' },
+  { name: 'Notices', icon: 'megaphone-outline', perm: 'Notifications', group: 'Alerts & support' },
+  { name: 'Helpdesk', icon: 'headset-outline', perm: 'Helpdesk', group: 'Alerts & support' },
+  { name: 'Expenses', icon: 'receipt-outline', perm: 'Expenses', group: 'Self-service' },
+  { name: 'Overtime', icon: 'time-outline', perm: 'Overtime', group: 'Self-service' },
+  { name: 'Directory', icon: 'people-outline', perm: 'Directory', group: 'Self-service' },
+  { name: 'Guests', icon: 'people-outline', perm: 'Guests', group: 'Self-service' },
 ];

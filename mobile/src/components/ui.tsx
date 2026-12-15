@@ -874,6 +874,232 @@ export function Divider() {
   return <View style={styles.divider} />;
 }
 
+export function IconTile({
+  icon,
+  tone,
+  size = 44,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  tone?: string;
+  size?: number;
+}) {
+  const color = tone ?? colors.primary;
+  return (
+    <View
+      style={[
+        styles.iconTile,
+        { width: size, height: size, borderRadius: radius.md, backgroundColor: withAlpha(color, 0.13) },
+      ]}
+    >
+      <Ionicons name={icon} size={Math.round(size * 0.5)} color={color} />
+    </View>
+  );
+}
+
+/** Lively tappable module row used to surface services inside their owning tab. */
+export function ServiceRow({
+  icon,
+  title,
+  subtitle,
+  seed,
+  badge,
+  onPress,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  subtitle?: string;
+  seed?: string | number;
+  badge?: string | number;
+  onPress: () => void;
+}) {
+  const tone = accentFor(seed ?? title);
+  const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      accessibilityHint="Opens"
+      {...ripple(tone)}
+      style={({ pressed }) => [styles.serviceRow, pressed && styles.serviceRowPressed]}
+    >
+      <Animated.View style={[styles.serviceRowInner, animatedStyle]}>
+        <IconTile icon={icon} tone={tone} />
+        <View style={styles.serviceBody}>
+          <Text style={styles.serviceTitle} numberOfLines={1}>{title}</Text>
+          {subtitle ? <Text style={styles.serviceSub} numberOfLines={2}>{subtitle}</Text> : null}
+        </View>
+        {badge != null && badge !== '' ? (
+          <View style={[styles.serviceBadge, { backgroundColor: withAlpha(tone, 0.14) }]}>
+            <Text style={[styles.serviceBadgeText, { color: tone }]}>{badge}</Text>
+          </View>
+        ) : null}
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+export interface QuickLaunchItem {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  subtitle?: string;
+  seed?: string | number;
+  badge?: string | number;
+  onPress: () => void;
+}
+
+/** Two-column lively launch grid for the modules that belong to the current tab. */
+export function QuickLaunchGrid({ items }: { items: QuickLaunchItem[] }) {
+  return (
+    <View style={styles.launchGrid}>
+      {items.map((item) => (
+        <LaunchTile key={item.title} item={item} />
+      ))}
+    </View>
+  );
+}
+
+function LaunchTile({ item }: { item: QuickLaunchItem }) {
+  const tone = accentFor(item.seed ?? item.title);
+  const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
+  return (
+    <Pressable
+      onPress={item.onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      accessibilityRole="button"
+      accessibilityLabel={item.subtitle ? `${item.title}. ${item.subtitle}` : item.title}
+      accessibilityHint="Opens"
+      {...ripple(tone)}
+      style={({ pressed }) => [styles.launchCard, pressed && styles.launchCardPressed]}
+    >
+      <Animated.View style={[styles.launchCardInner, animatedStyle]}>
+        <View style={styles.launchTop}>
+          <IconTile icon={item.icon} tone={tone} size={40} />
+          {item.badge != null && item.badge !== '' ? (
+            <View style={[styles.serviceBadge, { backgroundColor: withAlpha(tone, 0.14) }]}>
+              <Text style={[styles.serviceBadgeText, { color: tone }]}>{item.badge}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={styles.launchTitle} numberOfLines={1}>{item.title}</Text>
+        {item.subtitle ? <Text style={styles.launchSub} numberOfLines={2}>{item.subtitle}</Text> : null}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** Consistent screen heading used at the top of module screens. */
+export function PageHeader({
+  eyebrow,
+  title,
+  subtitle,
+  right,
+}: {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  right?: ReactNode;
+}) {
+  return (
+    <View style={styles.pageHeader}>
+      <View style={styles.pageHeaderBody}>
+        {eyebrow ? <Text style={styles.pageEyebrow}>{eyebrow}</Text> : null}
+        <Text style={styles.pageTitle} accessibilityRole="header">{title}</Text>
+        {subtitle ? <Text style={styles.pageSubtitle}>{subtitle}</Text> : null}
+      </View>
+      {right ? <View style={styles.pageHeaderRight}>{right}</View> : null}
+    </View>
+  );
+}
+
+/** Search field with a persistent icon and a clear affordance. */
+export function SearchBar({
+  value,
+  onChangeText,
+  placeholder = 'Search',
+  accessibilityLabel = 'Search',
+  containerStyle,
+}: {
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder?: string;
+  accessibilityLabel?: string;
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[styles.searchBar, containerStyle]}>
+      <Ionicons name="search" size={18} color={colors.muted} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.textLight}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        accessibilityLabel={accessibilityLabel}
+        style={styles.searchBarInput}
+      />
+      {value ? (
+        <Pressable onPress={() => onChangeText('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search" style={styles.searchClear}>
+          <Ionicons name="close-circle" size={18} color={colors.muted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export interface StatStripItem {
+  label: string;
+  value: string | number;
+  icon?: ComponentProps<typeof Ionicons>['name'];
+  tone?: string;
+}
+
+/** Compact lively KPI strip for module screens (counts derived from loaded data). */
+export function StatStrip({ items }: { items: StatStripItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <View style={styles.statStrip}>
+      {items.map((item) => {
+        const tone = item.tone ?? accentFor(item.label);
+        return (
+          <View key={item.label} style={[styles.statStripItem, { borderTopColor: tone }]}>
+            {item.icon ? <IconTile icon={item.icon} tone={tone} size={32} /> : null}
+            <Text style={[styles.statStripValue, { color: tone }]}>{item.value}</Text>
+            <Text style={styles.statStripLabel} numberOfLines={2}>{item.label}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Card with a built-in section heading for forms and grouped content. */
+export function FormSection({
+  title,
+  subtitle,
+  children,
+  style,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Card level={2} style={style}>
+      <Text style={styles.formSectionTitle}>{title}</Text>
+      {subtitle ? <Text style={styles.formSectionSub}>{subtitle}</Text> : null}
+      {children}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { padding: spacing.lg },
   sectionHeader: {
@@ -1131,4 +1357,80 @@ const styles = StyleSheet.create({
   },
   inputMultiline: { minHeight: 88, textAlignVertical: 'top' },
   inputError: { borderColor: colors.danger },
+  iconTile: { alignItems: 'center', justifyContent: 'center' },
+  serviceRow: {
+    minHeight: 64,
+    justifyContent: 'center',
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.sm,
+  },
+  serviceRowPressed: { backgroundColor: colors.cardSoft },
+  serviceRowInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  serviceBody: { flex: 1, minWidth: 0 },
+  serviceTitle: { ...typography.body, fontWeight: '700' },
+  serviceSub: { ...typography.caption, marginTop: 1 },
+  serviceBadge: {
+    minWidth: 28,
+    height: 24,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  serviceBadgeText: { fontSize: 11, fontWeight: '800', ...tabularNums },
+  launchGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  launchCard: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 104,
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    ...elevation(1),
+  },
+  launchCardPressed: { borderColor: colors.primary, backgroundColor: colors.cardSoft },
+  launchCardInner: { flex: 1, gap: spacing.sm },
+  launchTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  launchTitle: { ...typography.body, fontWeight: '800' },
+  launchSub: { ...typography.caption },
+  pageHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.lg },
+  pageHeaderBody: { flex: 1, minWidth: 0 },
+  pageEyebrow: { ...typography.overline, color: colors.primary },
+  pageTitle: { ...typography.title, marginTop: 2 },
+  pageSubtitle: { ...typography.bodyMuted, marginTop: 2 },
+  pageHeaderRight: { justifyContent: 'center' },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    ...elevation(1),
+  },
+  searchBarInput: { flex: 1, fontSize: 15, color: colors.text, paddingVertical: 0 },
+  searchClear: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
+  statStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginBottom: spacing.md },
+  statStripItem: {
+    flexBasis: '30%',
+    flexGrow: 1,
+    minWidth: 96,
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderTopWidth: 3,
+    padding: spacing.md,
+    gap: spacing.xs,
+    ...elevation(1),
+  },
+  statStripValue: { fontSize: 20, fontWeight: '800', ...tabularNums },
+  statStripLabel: { ...typography.caption, fontWeight: '700' },
+  formSectionTitle: { ...typography.section },
+  formSectionSub: { ...typography.caption, marginTop: 2, marginBottom: spacing.md },
 });

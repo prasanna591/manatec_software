@@ -11,14 +11,9 @@ from ..security import get_current_user
 
 router = APIRouter(prefix="/search", tags=["search"])
 
-# entity -> page the web shell routes a hit to
+# entity -> page the shell routes a hit to (mobile-supported pages only)
 PAGE = {
-    "item": "inventory",
-    "product": "catalog",
-    "customer": "quotes",
-    "supplier": "catalog",
     "sales_order": "dashboard",
-    "production_order": "production",
     "task": "tasks",
     "department": "admin",
     "employee": "admin",
@@ -29,37 +24,29 @@ _PER_KIND = 5
 
 
 def _label(kind: str, row: dict) -> str:
-    if kind in ("item", "product", "customer", "supplier"):
-        return f'{row["code"]} · {row["name"]}'
     if kind == "sales_order":
         return f'{row["order_no"]} · {row["customer"]} · {row["product"]}'
-    return f'{row["order_no"]} · {row["product"]}'  # production_order
+    return str(row.get("code", ""))
 
 
 def _from_cache(db: Session, q: str) -> list[dict]:
     low = q.lower()
     out: list[dict] = []
-    for kind, fields in (
-        ("item", ("code", "name")),
-        ("product", ("code", "name")),
-        ("customer", ("code", "name", "contact")),
-        ("supplier", ("code", "name")),
-        ("sales_order", ("order_no", "customer", "product")),
-        ("production_order", ("order_no", "product")),
-    ):
-        hits = [
-            r for r in get_cached(db, kind)
-            if any(low in str(r.get(f, "")).lower() for f in fields)
-        ][:_PER_KIND]
-        out.extend(
-            {"kind": kind, "label": _label(kind, r), "ref": _ref(kind, r), "page": PAGE[kind]}
-            for r in hits
-        )
+    kind = "sales_order"
+    fields = ("order_no", "customer", "product")
+    hits = [
+        r for r in get_cached(db, kind)
+        if any(low in str(r.get(f, "")).lower() for f in fields)
+    ][:_PER_KIND]
+    out.extend(
+        {"kind": kind, "label": _label(kind, r), "ref": _ref(kind, r), "page": PAGE[kind]}
+        for r in hits
+    )
     return out
 
 
 def _ref(kind: str, row: dict) -> str:
-    if kind in ("sales_order", "production_order"):
+    if kind == "sales_order":
         return str(row["order_no"])
     return str(row["code"])
 
