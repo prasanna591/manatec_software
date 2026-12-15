@@ -96,6 +96,12 @@ export const queryKeys = {
     responses: (session_id?: number, form_id?: number) =>
       ['training', 'feedback', 'responses', session_id, form_id],
   },
+  documents: { list: (category?: string) => ['documents', 'list', category] },
+  chat: {
+    conversations: ['chat', 'conversations'],
+    thread: (userId: number) => ['chat', 'thread', userId],
+  },
+  taskAttachments: (taskId: number) => ['tasks', 'attachments', taskId],
 } as const;
 
 // ── Auth ────────────────────────────────────────────────────────────────────
@@ -772,6 +778,105 @@ export function useSubmitTrainingFeedback(
     mutationFn: api.submitTrainingFeedback,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.training.pending });
+    },
+    ...options,
+  });
+}
+
+
+// ?? Documents / Chat / Task attachments ?????????????????????????????????????
+
+export function useDocuments(category?: string, options?: QueryOptions<Result<typeof api.documents>>) {
+  return useQuery({ queryKey: queryKeys.documents.list(category), queryFn: () => api.documents(category), ...options });
+}
+
+export function useUploadDocument(
+  options?: UseMutationOptions<Result<typeof api.uploadDocument>, Error, Parameters<typeof api.uploadDocument>[0]>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file) => api.uploadDocument(file),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: ['documents', 'list'] });
+      options?.onSuccess?.(...args);
+    },
+    ...options,
+  });
+}
+
+export function useDeleteDocument(
+  options?: UseMutationOptions<Result<typeof api.deleteDocument>, Error, number>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => api.deleteDocument(id),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: ['documents', 'list'] });
+      options?.onSuccess?.(...args);
+    },
+    ...options,
+  });
+}
+
+export function useChatConversations(options?: QueryOptions<Result<typeof api.chatConversations>>) {
+  return useQuery({ queryKey: queryKeys.chat.conversations, queryFn: api.chatConversations, ...options });
+}
+
+export function useChatThread(userId: number | null, options?: QueryOptions<Result<typeof api.chatThread>>) {
+  return useQuery({
+    queryKey: queryKeys.chat.thread(userId ?? 0),
+    queryFn: () => api.chatThread(userId as number),
+    enabled: userId != null,
+    ...options,
+  });
+}
+
+export function useSendChatMessage(
+  options?: UseMutationOptions<Result<typeof api.sendChatMessage>, Error, { recipientId: number; body: string }>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ recipientId, body }) => api.sendChatMessage(recipientId, body),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['chat', 'thread'] });
+      options?.onSuccess?.(...args);
+    },
+    ...options,
+  });
+}
+
+export function useTaskAttachments(taskId: number, options?: QueryOptions<Result<typeof api.taskAttachments>>) {
+  return useQuery({
+    queryKey: queryKeys.taskAttachments(taskId),
+    queryFn: () => api.taskAttachments(taskId),
+    ...options,
+  });
+}
+
+export function useUploadTaskAttachment(
+  options?: UseMutationOptions<Result<typeof api.uploadTaskAttachment>, Error, { taskId: number; file: Parameters<typeof api.uploadTaskAttachment>[1] }>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, file }) => api.uploadTaskAttachment(taskId, file),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: ['tasks', 'attachments'] });
+      options?.onSuccess?.(...args);
+    },
+    ...options,
+  });
+}
+
+export function useDeleteTaskAttachment(
+  options?: UseMutationOptions<Result<typeof api.deleteTaskAttachment>, Error, { taskId: number; attachmentId: number }>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, attachmentId }) => api.deleteTaskAttachment(taskId, attachmentId),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: ['tasks', 'attachments'] });
+      options?.onSuccess?.(...args);
     },
     ...options,
   });

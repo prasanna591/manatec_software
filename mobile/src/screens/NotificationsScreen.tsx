@@ -84,6 +84,8 @@ export default function NotificationsScreen() {
       {(can('Notifications', 'view') || can('Helpdesk', 'view')) ? (
         <View style={styles.shortcuts}>
           <Card level={1} style={styles.shortcutsCard}>
+            <ServiceRow icon="chatbubbles-outline" title="Messages" subtitle="Direct messages with your team" seed="Chat" onPress={() => navigation.navigate('Chat')} />
+            {can('Notifications', 'view') ? <Divider /> : null}
             {can('Notifications', 'view') ? (
               <ServiceRow icon="megaphone-outline" title="Company notices" subtitle="Official announcements" seed="Notices" onPress={() => navigation.navigate('Notices')} />
             ) : null}

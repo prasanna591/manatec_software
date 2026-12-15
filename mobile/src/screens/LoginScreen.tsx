@@ -14,6 +14,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAuth } from '../auth/AuthContext';
+import { useI18n } from '../i18n';
 import { Button, ErrorBanner } from '../components/ui';
 import { ripple } from '../motion';
 import { colors, elevation, layout, radius, spacing, typography, withAlpha } from '../theme';
@@ -26,6 +27,7 @@ const HIGHLIGHTS = [
 
 export default function LoginScreen() {
   const { signIn, signingIn, authError, biometricAvailable, biometricEnabled, enableBiometrics } = useAuth();
+  const { t, locale, setLocale } = useI18n();
   const { width } = useWindowDimensions();
   const wide = Platform.OS === 'web' && width >= layout.webBreakpoint;
 
@@ -54,10 +56,10 @@ export default function LoginScreen() {
   const form = (
     <>
       <Text style={wide ? styles.webTitle : typography.title} accessibilityRole="header">
-        Sign in
+        {t('signIn')}
       </Text>
       <Text style={wide ? styles.webHint : styles.sheetHint}>
-        Use your plant credentials to continue.
+        {t('usePlantCredentials')}
       </Text>
 
       {authError || localError ? (
@@ -65,12 +67,12 @@ export default function LoginScreen() {
       ) : null}
 
       <View style={styles.field}>
-        <Text style={styles.label}>Username</Text>
+        <Text style={styles.label}>{t('username')}</Text>
         <TextInput
           value={username}
           onChangeText={setUsername}
           accessibilityLabel="Username"
-          placeholder="Enter your username"
+          placeholder={t('enterUsername')}
           placeholderTextColor={colors.textLight}
           autoCapitalize="none"
           autoCorrect={false}
@@ -85,7 +87,7 @@ export default function LoginScreen() {
       </View>
 
       <View style={styles.field}>
-        <Text style={styles.label}>Password</Text>
+        <Text style={styles.label}>{t('password')}</Text>
         <View style={styles.passwordWrap}>
           <TextInput
             ref={passwordRef}
@@ -93,7 +95,7 @@ export default function LoginScreen() {
             onChangeText={setPassword}
             accessibilityLabel="Password"
             accessibilityHint="Enter your account password"
-            placeholder="Enter your password"
+            placeholder={t('enterPassword')}
             placeholderTextColor={colors.textLight}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
@@ -118,8 +120,17 @@ export default function LoginScreen() {
         </View>
       </View>
 
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        <Pressable onPress={() => setLocale('en')} accessibilityRole="button" accessibilityLabel="English" style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: locale === 'en' ? colors.primary : colors.border, backgroundColor: locale === 'en' ? colors.primarySoft : colors.card }}>
+          <Text style={{ fontWeight: '700', color: locale === 'en' ? colors.primary : colors.muted }}>{t('english')}</Text>
+        </Pressable>
+        <Pressable onPress={() => setLocale('ta')} accessibilityRole="button" accessibilityLabel="Tamil" style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: locale === 'ta' ? colors.primary : colors.border, backgroundColor: locale === 'ta' ? colors.primarySoft : colors.card }}>
+          <Text style={{ fontWeight: '700', color: locale === 'ta' ? colors.primary : colors.muted }}>{t('tamil')}</Text>
+        </Pressable>
+      </View>
+
       <Button
-        label={signingIn ? 'Signing in...' : 'Sign in'}
+        label={signingIn ? t('signingIn') : t('signIn')}
         onPress={submit}
         loading={signingIn}
         style={styles.cta}

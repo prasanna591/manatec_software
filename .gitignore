@@ -7,6 +7,8 @@ venv/
 *.egg-info/
 .env
 .env.*
+!.env.example
+!**/.env.example
 
 # Generated databases — rebuild via the seed, never commit a live DB
 *.db

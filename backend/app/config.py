@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     # Request timeout in seconds.
     request_timeout_seconds: int = 30
 
+    # --- Common-app uploads (document vault + task attachments) ---
+    # Local disk in dev/single-node prod; point at a mounted volume in Docker.
+    # Swap for S3-compatible storage behind this setting in multi-node deploys.
+    uploads_dir: str = "uploads"
+
     @model_validator(mode="after")
     def _enforce_production_security(self) -> "Settings":
         # --- seed_demo must never run in staging/prod ---

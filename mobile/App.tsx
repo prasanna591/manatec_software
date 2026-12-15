@@ -5,6 +5,7 @@ import { AppErrorBoundary } from './src/components/AppErrorBoundary';
 import { AuthProvider } from './src/auth/AuthContext';
 import { QueryProvider } from './src/api/QueryProvider';
 import RootNavigator from './src/navigation/RootNavigator';
+import { LanguageProvider } from './src/i18n';
 import { initTelemetry } from './src/telemetry';
 
 initTelemetry();
@@ -15,8 +16,10 @@ export default function App() {
       <SafeAreaProvider>
         <QueryProvider>
           <AuthProvider>
-            <RootNavigator />
-            <StatusBar style="dark" />
+            <LanguageProvider>
+              <RootNavigator />
+              <StatusBar style="dark" />
+            </LanguageProvider>
           </AuthProvider>
         </QueryProvider>
       </SafeAreaProvider>

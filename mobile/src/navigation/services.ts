@@ -1,7 +1,9 @@
 ﻿import Ionicons from '@expo/vector-icons/Ionicons';
 
 import AttendanceScreen from '../screens/AttendanceScreen';
+import ChatScreen from '../screens/ChatScreen';
 import DirectoryScreen from '../screens/DirectoryScreen';
+import DocumentsScreen from '../screens/DocumentsScreen';
 import ExpensesScreen from '../screens/ExpensesScreen';
 import GuestScreen from '../screens/GuestScreen';
 import HelpdeskScreen from '../screens/HelpdeskScreen';
@@ -28,6 +30,8 @@ export const SERVICE_ROUTES = {
   Guests: { component: GuestScreen, title: 'Guest visits' },
   Notices: { component: NoticesScreen, title: 'Company notices' },
   TrainingFeedback: { component: TrainingFeedbackScreen, title: 'Training Feedback' },
+  Documents: { component: DocumentsScreen, title: 'Documents' },
+  Chat: { component: ChatScreen, title: 'Messages' },
 } as const;
 
 export type ServiceRoute = keyof typeof SERVICE_ROUTES;
@@ -43,8 +47,8 @@ export const SERVICE_GROUPS: { key: ServiceGroup; label: string }[] = [
 /** Services are owned by a tab stack on mobile; the web shell lists the same set flat. */
 export const HOME_SERVICES: ServiceRoute[] = ['Attendance', 'Leave', 'Shifts', 'Holidays', 'Visits'];
 export const TASK_SERVICES: ServiceRoute[] = ['TrainingFeedback'];
-export const ALERT_SERVICES: ServiceRoute[] = ['Notices', 'Helpdesk'];
-export const PROFILE_SERVICES: ServiceRoute[] = ['Expenses', 'Overtime', 'Directory', 'Guests'];
+export const ALERT_SERVICES: ServiceRoute[] = ['Notices', 'Helpdesk', 'Chat'];
+export const PROFILE_SERVICES: ServiceRoute[] = ['Expenses', 'Overtime', 'Directory', 'Guests', 'Documents'];
 
 export interface ServiceMeta {
   name: ServiceRoute;
@@ -66,4 +70,6 @@ export const SERVICES: ServiceMeta[] = [
   { name: 'Overtime', icon: 'time-outline', perm: 'Overtime', group: 'Self-service' },
   { name: 'Directory', icon: 'people-outline', perm: 'Directory', group: 'Self-service' },
   { name: 'Guests', icon: 'people-outline', perm: 'Guests', group: 'Self-service' },
+  { name: 'Documents', icon: 'folder-outline', group: 'Self-service' },
+  { name: 'Chat', icon: 'chatbubbles-outline', group: 'Alerts & support' },
 ];

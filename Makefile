@@ -19,10 +19,11 @@ test:
 migrate:
 	cd backend && python -m alembic upgrade head
 
-# Regenerate the OpenAPI document + TypeScript types for mobile/dashboard.
+# Regenerate the OpenAPI document + dashboard TypeScript types.
+# Mobile validates its client against backend/openapi.json via `npm run check:api`
+# (mobile/src/api/generated is intentionally not tracked/used).
 openapi:
 	cd backend && python scripts/export_openapi.py
-	cd mobile && npm run gen:api
 	cd dashboard && npm run gen:api
 
 # Reset the dev database from seed data (see backend/app/seed.py).

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useDashboardOverview, useMyTasks, useNotifications } from '../api/hooks';
 import type { Task } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { useI18n } from '../i18n';
 import {
   Badge,
   Button,
@@ -24,17 +25,18 @@ import { setUnread } from '../unread';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
-function greeting(): string {
+function greetingKey(): 'goodMorning' | 'goodAfternoon' | 'goodEvening' {
   const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 12) return 'goodMorning';
+  if (h < 17) return 'goodAfternoon';
+  return 'goodEvening';
 }
 
 const isOpen = (t: Task) => t.status === 'open' || t.status === 'in_progress';
 
 function HomeScreen() {
   const { user, can, offline, reconnect } = useAuth();
+  const { t } = useI18n();
   const navigation = useNavigation<any>();
   const { width } = useWindowDimensions();
   // Two columns only when the content area (not just the viewport) is wide.
@@ -109,7 +111,7 @@ function HomeScreen() {
         </View>
 
         <Text style={styles.greeting}>
-          {greeting()}
+          {t(greetingKey())}
           {firstName ? `, ${firstName}` : ''}
         </Text>
         <Text style={styles.subtle}>
@@ -120,20 +122,20 @@ function HomeScreen() {
           <KpiTile
             icon="list"
             value={openTasks.length}
-            label="Open tasks"
+            label={t('openTasks')}
             onPress={() => navigation.navigate('Tasks')}
           />
           <KpiTile
             icon="ribbon"
             value={approvals.length}
-            label="Approvals"
+            label={t('approvals')}
             alert={approvals.length > 0}
             onPress={() => navigation.navigate('Tasks')}
           />
           <KpiTile
             icon="notifications"
             value={alerts.length}
-            label="Unread"
+            label={t('unread')}
             alert={alerts.length > 0}
             onPress={() => navigation.navigate('Notifications')}
           />
@@ -157,23 +159,23 @@ function HomeScreen() {
 
       {error && !offline ? <ErrorBanner message={error} onRetry={refresh} /> : null}
 
-      <SectionHeader label="Quick launch" />
+      <SectionHeader label={t('quickLaunch')} />
       <QuickLaunchGrid
         items={[
-          { icon: 'finger-print-outline', title: 'Attendance', subtitle: 'Check in/out & roster', seed: 'Attendance', onPress: () => navigation.navigate('Attendance') },
-          { icon: 'calendar-outline', title: 'Leave', subtitle: 'Balance & apply', seed: 'Leave', onPress: () => navigation.navigate('Leave') },
-          { icon: 'time-outline', title: 'My shift', subtitle: 'Today & upcoming', seed: 'Shifts', onPress: () => navigation.navigate('Shifts') },
-          { icon: 'sparkles-outline', title: 'Holidays', subtitle: 'Plant calendar', seed: 'Holidays', onPress: () => navigation.navigate('Holidays') },
+          { icon: 'finger-print-outline', title: t('attendance'), subtitle: 'Check in/out & roster', seed: 'Attendance', onPress: () => navigation.navigate('Attendance') },
+          { icon: 'calendar-outline', title: t('leave'), subtitle: 'Balance & apply', seed: 'Leave', onPress: () => navigation.navigate('Leave') },
+          { icon: 'time-outline', title: t('myShift'), subtitle: 'Today & upcoming', seed: 'Shifts', onPress: () => navigation.navigate('Shifts') },
+          { icon: 'sparkles-outline', title: t('holidays'), subtitle: 'Plant calendar', seed: 'Holidays', onPress: () => navigation.navigate('Holidays') },
           ...(can('Visits', 'view')
-            ? [{ icon: 'walk-outline' as IoniconName, title: 'Visits', subtitle: 'Host & track visitors', seed: 'Visits', onPress: () => navigation.navigate('Visits') }]
+            ? [{ icon: 'walk-outline' as IoniconName, title: t('visits'), subtitle: 'Host & track visitors', seed: 'Visits', onPress: () => navigation.navigate('Visits') }]
             : []),
-          { icon: 'checkmark-circle-outline', title: 'My Work', subtitle: `${openTasks.length} open`, seed: 'Tasks', badge: openTasks.length || undefined, onPress: () => navigation.navigate('Tasks') },
+          { icon: 'checkmark-circle-outline', title: t('myWork'), subtitle: `${openTasks.length} open`, seed: 'Tasks', badge: openTasks.length || undefined, onPress: () => navigation.navigate('Tasks') },
         ]}
       />
 
       <View style={wide ? styles.columns : undefined}>
         <View style={wide ? styles.columnMain : undefined}>
-      <SectionHeader label={current ? 'In progress' : 'Your work'} />
+      <SectionHeader label={current ? t('inProgress') : t('yourWork')} />
       <Card style={styles.card}>
         {current ? (
           <>
@@ -198,7 +200,7 @@ function HomeScreen() {
               ) : null}
             </View>
             <Button
-              label="Update progress"
+              label={t('updateProgress')}
               compact
               style={styles.taskBtn}
               onPress={() => navigation.navigate('Tasks')}
@@ -214,7 +216,7 @@ function HomeScreen() {
 
       {urgent.length > 0 ? (
         <>
-          <SectionHeader label={`Urgent (${urgent.length})`} />
+          <SectionHeader label={`${t('urgent')} (${urgent.length})`} />
           <Card style={styles.card}>
             {urgent.map((n, i) => (
               <View key={n.id}>
@@ -234,7 +236,7 @@ function HomeScreen() {
 
       {upNext.length > 0 ? (
         <>
-          <SectionHeader label="Up next" action="View all" onAction={() => navigation.navigate('Tasks')} />
+          <SectionHeader label={t('upNext')} action={t('viewAll')} onAction={() => navigation.navigate('Tasks')} />
           <Card style={styles.card}>
             {upNext.map((t, i) => (
               <View key={t.id}>
@@ -261,7 +263,7 @@ function HomeScreen() {
 
         </View>
         <View style={wide ? styles.columnSide : undefined}>
-      <SectionHeader label={isManager ? 'Operations pulse' : 'Operations pulse (read-only)'} />
+      <SectionHeader label={isManager ? t('operationsPulse') : t('operationsPulseReadonly')} />
       <Card style={styles.card}>
         <View style={styles.pulseRow}>
           <Text style={styles.pulseLabel}>Open orders</Text>
@@ -291,7 +293,7 @@ function HomeScreen() {
         ) : null}
       </Card>
 
-      <SectionHeader label="Quick actions" />
+      <SectionHeader label={t('quickActions')} />
       <Card style={styles.card}>
         <QuickAction icon="person-circle-outline" title="Profile" subtitle="Account & sign-in" onPress={() => navigation.navigate('Profile')} />
         <Divider />

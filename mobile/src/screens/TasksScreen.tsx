@@ -1,8 +1,18 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import * as DocumentPicker from 'expo-document-picker';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { useMyTasks, useSetTaskStatus } from '../api/hooks';
+import { api } from '../api/client';
+import { downloadAndShare } from '../api/download';
+import {
+  useDeleteTaskAttachment,
+  useMyTasks,
+  useSetTaskStatus,
+  useTaskAttachments,
+  useUploadTaskAttachment,
+} from '../api/hooks';
 import type { Task, TaskStatus } from '../api/types';
 import { useRefreshOnFocus } from '../hooks';
 import {
@@ -17,7 +27,7 @@ import {
   ServiceRow,
 } from '../components/ui';
 import { useAuth } from '../auth/AuthContext';
-import { colors, formatDate, spacing, typography } from '../theme';
+import { colors, formatDate, radius, spacing, typography } from '../theme';
 
 type Filter = 'active' | 'all' | 'done';
 
@@ -208,10 +218,101 @@ export default function TasksScreen() {
                   />
                 )}
               </View>
+
+              <TaskAttachmentsSection taskId={item.id} />
             </Card>
           );
         }}
       />
+    </View>
+  );
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function TaskAttachmentsSection({ taskId }: { taskId: number }) {
+  const attachmentsQuery = useTaskAttachments(taskId);
+  const upload = useUploadTaskAttachment();
+  const remove = useDeleteTaskAttachment();
+  const [error, setError] = useState<string | null>(null);
+  const items = attachmentsQuery.data ?? [];
+
+  const attach = async () => {
+    setError(null);
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ['image/*', 'application/pdf', '*/*'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      await upload.mutateAsync({
+        taskId,
+        file: { uri: asset.uri, name: asset.name, type: asset.mimeType ?? 'application/octet-stream' },
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Attachment upload failed.');
+    }
+  };
+
+  const open = async (id: number, fileName: string) => {
+    setError(null);
+    try {
+      await downloadAndShare(api.taskAttachmentDownloadPath(taskId, id), fileName);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Download failed.');
+    }
+  };
+
+  return (
+    <View style={styles.attachWrap}>
+      <View style={styles.attachHeader}>
+        <Text style={styles.attachLabel}>
+          <Ionicons name="attach-outline" size={14} color={colors.muted} /> Attachments ({items.length})
+        </Text>
+        <Button
+          label="Attach photo/file"
+          variant="ghost"
+          compact
+          icon={<Ionicons name="add" size={16} color={colors.primary} />}
+          loading={upload.isPending}
+          onPress={() => void attach()}
+        />
+      </View>
+      {error || attachmentsQuery.error || upload.error || remove.error ? (
+        <Text style={styles.attachError}>{error ?? attachmentsQuery.error?.message ?? upload.error?.message ?? remove.error?.message}</Text>
+      ) : null}
+      {items.map((att) => (
+        <View key={att.id} style={styles.attachRow}>
+          <Pressable
+            onPress={() => void open(att.id, att.file_name)}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${att.file_name}`}
+            style={styles.attachMain}
+          >
+            <Ionicons name={att.content_type.startsWith('image/') ? 'image-outline' : 'document-outline'} size={18} color={colors.primary} />
+            <View style={styles.flex}>
+              <Text style={styles.attachName} numberOfLines={1}>{att.file_name}</Text>
+              <Text style={typography.caption}>{formatBytes(att.size_bytes)} · {formatDate(att.created_at)}</Text>
+            </View>
+            <Ionicons name="download-outline" size={18} color={colors.muted} />
+          </Pressable>
+          <Pressable
+            onPress={() => remove.mutate({ taskId, attachmentId: att.id }, { onError: (e) => setError(e.message) })}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${att.file_name}`}
+            style={styles.attachDelete}
+          >
+            <Ionicons name="trash-outline" size={17} color={colors.danger} />
+          </Pressable>
+        </View>
+      ))}
     </View>
   );
 }
@@ -233,4 +334,21 @@ const styles = StyleSheet.create({
   metaDot: { ...typography.caption },
   overdue: { color: colors.danger, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
+  attachWrap: { marginTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
+  attachHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  attachLabel: { ...typography.caption, fontWeight: '700' },
+  attachError: { ...typography.caption, color: colors.danger, marginTop: spacing.xs },
+  attachRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.bgSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  attachMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 40 },
+  attachName: { ...typography.caption, color: colors.text, fontWeight: '600' },
+  attachDelete: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
 });

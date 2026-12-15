@@ -10,12 +10,14 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer, type LinkingOptions } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAuth } from '../auth/AuthContext';
+import { useI18n } from '../i18n';
+import { onNotificationTap, registerPushIfPermitted } from '../push';
 import { getUnread, subscribeUnread } from '../unread';
 import { ripple } from '../motion';
 import { colors, layout, radius, spacing, typography } from '../theme';
@@ -56,6 +58,7 @@ function tabIcon(route: string) {
 
 const Tabs = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
+export const navigationRef = createNavigationContainerRef<any>();
 
 function useUnreadBadge(): number {
   const [badge, setBadge] = useState(getUnread());
@@ -183,6 +186,7 @@ function ProfileStack() {
 
 function MainTabs() {
   const badge = useUnreadBadge();
+  const { t } = useI18n();
   return (
     <Tabs.Navigator
       screenOptions={{
@@ -201,19 +205,19 @@ function MainTabs() {
         },
       }}
     >
-      <Tabs.Screen name="Home" component={HomeStack} options={{ title: 'Home', tabBarIcon: tabIcon('Home') }} />
-      <Tabs.Screen name="Tasks" component={TasksStack} options={{ title: 'My Work', tabBarIcon: tabIcon('Tasks') }} />
+      <Tabs.Screen name="Home" component={HomeStack} options={{ title: t('home'), tabBarIcon: tabIcon('Home') }} />
+      <Tabs.Screen name="Tasks" component={TasksStack} options={{ title: t('myWork'), tabBarIcon: tabIcon('Tasks') }} />
       <Tabs.Screen
         name="Notifications"
         component={AlertsStack}
         options={{
-          title: 'Alerts',
+          title: t('alerts'),
           tabBarIcon: tabIcon('Notifications'),
           tabBarBadge: badge > 0 ? badge : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.danger, fontSize: 10 },
         }}
       />
-      <Tabs.Screen name="Profile" component={ProfileStack} options={{ title: 'Profile', tabBarIcon: tabIcon('Profile') }} />
+      <Tabs.Screen name="Profile" component={ProfileStack} options={{ title: t('profile'), tabBarIcon: tabIcon('Profile') }} />
     </Tabs.Navigator>
   );
 }
@@ -249,6 +253,7 @@ const linking: LinkingOptions<any> = {
           AlertsRoot: 'notifications',
           Notices: 'work/notices',
           Helpdesk: 'work/helpdesk',
+          Chat: 'chat',
         },
       },
       Profile: {
@@ -258,6 +263,7 @@ const linking: LinkingOptions<any> = {
           Overtime: 'work/overtime',
           Directory: 'work/directory',
           Guests: 'work/guests',
+          Documents: 'documents',
         },
       },
     },
@@ -305,6 +311,19 @@ export default function RootNavigator() {
   const { width } = useWindowDimensions();
   const wideWeb = Platform.OS === 'web' && width >= layout.webBreakpoint;
 
+  // Refresh the Expo push token for this install whenever a session appears,
+  // and route notification taps into the Alerts tab.
+  useEffect(() => {
+    if (user) void registerPushIfPermitted();
+  }, [user]);
+  useEffect(
+    () =>
+      onNotificationTap(() => {
+        if (navigationRef.isReady()) navigationRef.navigate('Notifications');
+      }),
+    [],
+  );
+
   if (initializing) return <Splash />;
 
   // Offline takes priority: a stored token survives a network blip, so the user
@@ -346,7 +365,7 @@ export default function RootNavigator() {
   // `linking` owns URL handling; a second raw `Linking` listener would duplicate
   // every navigation and leak because `onReady` never gets a cleanup.
   return (
-    <NavigationContainer linking={wideWeb ? webLinking : linking}>
+    <NavigationContainer ref={navigationRef} linking={wideWeb ? webLinking : linking}>
       {wideWeb ? <WebShell /> : <MainTabs />}
     </NavigationContainer>
   );

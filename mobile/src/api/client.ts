@@ -6,9 +6,12 @@ import type {
   AttendanceRegularization,
   AttendanceRow,
   AttendanceSummary,
+  ChatConversation,
+  ChatMessage,
   CompanyNotice,
   DashboardOverview,
   DirectoryEntry,
+  DocumentItem,
   ExpenseClaim,
   GuestVisit,
   HelpdeskTicket,
@@ -23,10 +26,12 @@ import type {
   Roster,
   SearchResponse,
   Task,
+  TaskAttachment,
   TaskStatus,
   TrainingFeedbackPending,
   TrainingFeedbackResponse,
   TrainingFeedbackSubmitBody,
+  UploadFileRef,
   UserProfile,
   Visit,
   VisitCloseBody,
@@ -278,7 +283,8 @@ async function request<T>(path: string, init: RequestInit = {}, isRetry = false)
     Accept: 'application/json',
     ...(init.headers as Record<string, string> | undefined),
   };
-  if (init.body) headers['Content-Type'] = 'application/json';
+  // FormData bodies must keep the runtime-generated multipart boundary.
+  if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
   const res: Response = await fetchWithTimeout(path, { ...init, headers });
@@ -534,4 +540,48 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  // ── PUSH / DOCUMENTS / CHAT / TASK ATTACHMENTS ─────────────────────────
+  registerPushToken: (token: string, platform?: string) =>
+    request<{ ok: boolean }>('/push/token', {
+      method: 'POST',
+      body: JSON.stringify({ token, platform: platform ?? null }),
+    }),
+  unregisterPushToken: (token: string) =>
+    request<{ ok: boolean }>('/push/token', {
+      method: 'DELETE',
+      body: JSON.stringify({ token }),
+    }),
+
+  documents: (category?: string) =>
+    request<DocumentItem[]>(`/documents${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+  uploadDocument: (file: UploadFileRef, opts: { title?: string; category?: string; isPublic?: boolean } = {}) => {
+    const form = new FormData();
+    form.append('file', file as unknown as Blob);
+    if (opts.title) form.append('title', opts.title);
+    if (opts.category) form.append('category', opts.category);
+    form.append('is_public', String(!!opts.isPublic));
+    return request<DocumentItem>('/documents', { method: 'POST', body: form });
+  },
+  deleteDocument: (id: number) => request<{ ok: boolean }>(`/documents/${id}`, { method: 'DELETE' }),
+  documentDownloadPath: (id: number) => `/documents/${id}/download`,
+
+  chatConversations: () => request<ChatConversation[]>('/chat/conversations'),
+  chatThread: (userId: number) => request<ChatMessage[]>(`/chat/conversations/${userId}/messages`),
+  sendChatMessage: (recipientId: number, body: string) =>
+    request<ChatMessage>('/chat/messages', {
+      method: 'POST',
+      body: JSON.stringify({ recipient_id: recipientId, body }),
+    }),
+
+  taskAttachments: (taskId: number) => request<TaskAttachment[]>(`/tasks/${taskId}/attachments`),
+  uploadTaskAttachment: (taskId: number, file: UploadFileRef) => {
+    const form = new FormData();
+    form.append('file', file as unknown as Blob);
+    return request<TaskAttachment>(`/tasks/${taskId}/attachments`, { method: 'POST', body: form });
+  },
+  deleteTaskAttachment: (taskId: number, attachmentId: number) =>
+    request<{ ok: boolean }>(`/tasks/${taskId}/attachments/${attachmentId}`, { method: 'DELETE' }),
+  taskAttachmentDownloadPath: (taskId: number, attachmentId: number) =>
+    `/tasks/${taskId}/attachments/${attachmentId}/download`,
 };

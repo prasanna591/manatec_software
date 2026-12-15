@@ -116,4 +116,4 @@ jobs:
       - name: Regenerate OpenAPI types
         run: make openapi
       - name: Fail if generated types are stale
-        run: git diff --exit-code -- backend/openapi.json mobile/src/api/generated dashboard/src/api/generated
+        run: git diff --exit-code -- backend/openapi.json dashboard/src/api/generated

@@ -91,6 +91,16 @@ def audit(
     )
     db.add(row)
     db.commit()
+    # Best-effort Expo push fan-out (no-op when the user has no registered token).
+    from .push import send_expo_push
+
+    send_expo_push(
+        db,
+        user_id=recipient_id,
+        title=title,
+        body=body,
+        data={"entity_type": entity_type, "entity_ref": entity_ref},
+    )
     return row
 
 

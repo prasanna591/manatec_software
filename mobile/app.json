@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Manatec Digital",
     "slug": "manatec-digital",
@@ -44,7 +44,8 @@
         {
           "faceIDPermission": "Allow Manatec Digital to use Face ID for secure sign-in."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "extra": {
       "eas": {

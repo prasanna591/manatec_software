@@ -566,3 +566,57 @@ export interface TrainingFeedbackResponse {
   submitted_at: string;
   version: number;
 }
+
+
+// --- Common-app features: documents vault, chat, task attachments ---
+
+export interface DocumentItem {
+  id: number;
+  title: string;
+  category: string;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  owner_id: number;
+  is_public: boolean;
+  created_at: string;
+}
+
+export interface ChatUser {
+  id: number;
+  username: string;
+  name: string;
+  code: string;
+  role: string | null;
+}
+
+export interface ChatMessage {
+  id: number;
+  sender_id: number;
+  recipient_id: number;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface ChatConversation {
+  user: ChatUser;
+  last_message: ChatMessage | null;
+  unread_count: number;
+}
+
+export interface TaskAttachment {
+  id: number;
+  task_id: number;
+  uploaded_by: number;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface UploadFileRef {
+  uri: string;
+  name: string;
+  type: string;
+}
