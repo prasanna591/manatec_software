@@ -299,7 +299,7 @@ export interface paths {
         };
         /**
          * Sessions
-         * @description Device/session list for the signed-in user (AGENT.md Â§3).
+         * @description Device/session list for the signed-in user (AGENT.md §3).
          */
         get: operations["sessions_api_v1_auth_sessions_get"];
         put?: never;
@@ -358,7 +358,7 @@ export interface paths {
         put?: never;
         /**
          * Logout All
-         * @description Revoke every active session for the user, on every device (AGENT.md Â§3).
+         * @description Revoke every active session for the user, on every device (AGENT.md §3).
          */
         post: operations["logout_all_api_v1_auth_logout_all_post"];
         delete?: never;
@@ -720,7 +720,7 @@ export interface paths {
         };
         /**
          * Get Status Map
-         * @description Return the legacy Roadmap â backend attendance status mapping.
+         * @description Return the legacy Roadmap → backend attendance status mapping.
          */
         get: operations["get_status_map_api_v1_biometrics_status_map_get"];
         put?: never;
@@ -1755,7 +1755,7 @@ export interface paths {
          * Buyer Tracking
          * @description Visitors en route to the plant, with last known position.
          *
-         *     Gated on `BuyerTracking:view` rather than `Visits:view` â location is the
+         *     Gated on `BuyerTracking:view` rather than `Visits:view` — location is the
          *     sensitive part, not the visit itself.
          */
         get: operations["buyer_tracking_api_v1_visits_buyers_tracking_get"];

@@ -254,34 +254,6 @@ export function StatTile({
 }
 
 /** Horizontal labelled bar used for plant-pulse style metrics. */
-export function Meter({
-  label,
-  value,
-  suffix = '%',
-  tone = colors.primary,
-}: {
-  label: string;
-  value: number;
-  suffix?: string;
-  tone?: string;
-}) {
-  const pct = Math.max(0, Math.min(100, Math.round(value)));
-  return (
-    <View style={styles.meter}>
-      <View style={styles.meterTop}>
-        <Text style={typography.bodyMuted}>{label}</Text>
-        <Text style={[styles.meterValue, { color: tone }]}>
-          {pct}
-          {suffix}
-        </Text>
-      </View>
-      <View style={styles.meterTrack}>
-        <View style={[styles.meterFill, { width: `${pct}%`, backgroundColor: tone }]} />
-      </View>
-    </View>
-  );
-}
-
 export function KeyValue({ label, value }: { label: string; value: ReactNode }) {
   return (
     <View style={styles.kv}>
@@ -516,29 +488,6 @@ export function ListSkeleton({ rows = 5, label = 'Loading' }: { rows?: number; l
 }
 
 /** Placeholder for a screen whose content is one record in a card. */
-export function DetailSkeleton({ label = 'Loading' }: { label?: string }) {
-  return (
-    <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ gap: spacing.lg }}>
-      <View style={styles.skelCard}>
-        <Skeleton width="46%" height={18} />
-        <Skeleton width="28%" height={11} />
-        <View style={styles.skelDivider} />
-        <Skeleton width="100%" height={12} />
-        <Skeleton width="92%" height={12} />
-        <Skeleton width="64%" height={12} />
-      </View>
-      <View style={styles.skelCard}>
-        <Skeleton width="34%" height={14} />
-        <Skeleton width="80%" height={12} />
-      </View>
-    </View>
-  );
-}
-
-/**
- * Spinner for short waits with no stable layout, such as the body of a modal
- * that has not fetched yet. Prefer `ListSkeleton`/`DetailSkeleton` for screens.
- */
 export function Loading({ label }: { label?: string }) {
   return (
     <View
@@ -693,171 +642,6 @@ export function Chip({
  * Exposed as a radio so assistive tech announces it as one of N options
  * instead of N unrelated buttons.
  */
-export function OptionRow({
-  label,
-  sublabel,
-  monogram,
-  selected,
-  onPress,
-  trailing,
-  style,
-}: {
-  label: string;
-  sublabel?: string;
-  monogram?: ReactNode;
-  selected: boolean;
-  onPress: () => void;
-  /** Right-hand slot, e.g. a price. */
-  trailing?: ReactNode;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const { onPressIn, onPressOut, animatedStyle } = usePressFeedback();
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      accessibilityRole="radio"
-      accessibilityLabel={[label, sublabel, trailing].filter(Boolean).join(', ')}
-      accessibilityState={{ selected, checked: selected }}
-      {...ripple(colors.primary)}
-      style={[
-        styles.option,
-        selected && styles.optionSelected,
-        hovered && !selected && styles.optionHover,
-        style,
-      ]}
-    >
-      <Animated.View style={animatedStyle}>
-        {monogram ? <View style={styles.optionMonogram}>{monogram}</View> : null}
-        <View style={styles.optionBody}>
-          <Text style={styles.optionLabel} numberOfLines={1}>
-            {label}
-          </Text>
-          {sublabel ? (
-            <Text style={[styles.optionSub, selected && styles.optionSubSelected]} numberOfLines={1}>
-              {sublabel}
-            </Text>
-          ) : null}
-        </View>
-        {trailing}
-        <Ionicons
-          name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-          size={20}
-          color={selected ? colors.primary : colors.textLight}
-        />
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-/**
- * Quantity stepper for goods receipt and counting.
- *
- * Buttons are a full 44pt square. The previous 30pt controls were accurate
- * with bare fingertips and painful with gloves on, which is the actual
- * condition on a plant floor.
- */
-export function Stepper({
-  value,
-  onChange,
-  label,
-  min = 0,
-  max = Number.MAX_SAFE_INTEGER,
-  step = 1,
-  unit,
-  inputValue,
-  onChangeInput,
-  inputPlaceholder,
-}: {
-  value: number;
-  onChange: (next: number) => void;
-  label: string;
-  min?: number;
-  max?: number;
-  step?: number;
-  unit?: string;
-  /** When set, the middle becomes a numeric field instead of static text. */
-  inputValue?: string;
-  onChangeInput?: (next: string) => void;
-  inputPlaceholder?: string;
-}) {
-  const canDecrease = value > min;
-  const canIncrease = value < max;
-
-  const middle = inputValue !== undefined ? (
-    <TextInput
-      value={inputValue}
-      onChangeText={onChangeInput}
-      keyboardType="numeric"
-      placeholder={inputPlaceholder}
-      placeholderTextColor={colors.textLight}
-      style={styles.stepInput}
-      accessibilityLabel={`${label} amount`}
-    />
-  ) : (
-    <Text
-      style={styles.stepValue}
-      accessible
-      accessibilityRole="text"
-      accessibilityLabel={`${label}: ${value}${unit ? ` ${unit}` : ''}`}
-    >
-      {value}
-    </Text>
-  );
-
-  return (
-    <View style={styles.stepper}>
-      <Pressable
-        onPress={() => onChange(Math.max(min, value - step))}
-        disabled={!canDecrease}
-        accessibilityRole="button"
-        accessibilityLabel={`Decrease ${label}`}
-        accessibilityState={{ disabled: !canDecrease }}
-        hitSlop={6}
-        {...ripple(colors.text)}
-        style={({ pressed }) => [
-          styles.stepBtn,
-          pressed && styles.btnPressed,
-          !canDecrease && styles.stepBtnDisabled,
-        ]}
-      >
-        <Ionicons
-          name="remove"
-          size={20}
-          color={canDecrease ? colors.text : colors.textLight}
-        />
-      </Pressable>
-
-      {middle}
-
-      <Pressable
-        onPress={() => onChange(Math.min(max, value + step))}
-        disabled={!canIncrease}
-        accessibilityRole="button"
-        accessibilityLabel={`Increase ${label}`}
-        accessibilityState={{ disabled: !canIncrease }}
-        hitSlop={6}
-        {...ripple(colors.text)}
-        style={({ pressed }) => [
-          styles.stepBtn,
-          pressed && styles.btnPressed,
-          !canIncrease && styles.stepBtnDisabled,
-        ]}
-      >
-        <Ionicons
-          name="add"
-          size={20}
-          color={canIncrease ? colors.text : colors.textLight}
-        />
-      </Pressable>
-    </View>
-  );
-}
-
 export function Row({
   children,
   style,
@@ -1080,26 +864,6 @@ export function StatStrip({ items }: { items: StatStripItem[] }) {
 }
 
 /** Card with a built-in section heading for forms and grouped content. */
-export function FormSection({
-  title,
-  subtitle,
-  children,
-  style,
-}: {
-  title: string;
-  subtitle?: string;
-  children: ReactNode;
-  style?: StyleProp<ViewStyle>;
-}) {
-  return (
-    <Card level={2} style={style}>
-      <Text style={styles.formSectionTitle}>{title}</Text>
-      {subtitle ? <Text style={styles.formSectionSub}>{subtitle}</Text> : null}
-      {children}
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   card: { padding: spacing.lg },
   sectionHeader: {

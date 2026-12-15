@@ -14,15 +14,10 @@ from ..models import ERPObjCache, SyncJob
 from .mock_erp import ERPAdapter, get_adapter, snapshot_hash
 
 # entity -> (adapter method, key extractor)
+# Only sales_order is still consumed (dashboard KPIs + search); the manufacturing
+# master entities were removed with their endpoints.
 ENTITIES: dict[str, tuple[str, Callable[[dict], str]]] = {
-    "item": ("items", lambda r: r["code"]),
-    "product": ("products", lambda r: r["code"]),
-    "customer": ("customers", lambda r: r["code"]),
-    "supplier": ("suppliers", lambda r: r["code"]),
-    "bom": ("bom", lambda r: f"{r['product']}:{r['component']}"),
-    "stock": ("stock", lambda r: f"{r['item']}@{r['warehouse']}"),
     "sales_order": ("sales_orders", lambda r: r["order_no"]),
-    "production_order": ("production_orders", lambda r: r["order_no"]),
 }
 
 

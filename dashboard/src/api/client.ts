@@ -319,7 +319,6 @@ export const api = {
   },
   // ── TRAINING & FEEDBACK ────────────────────────────────────────────────
   trainingSessions: () => request<{ items: TrainingSession[] }>('/training/sessions'),
-  trainingSession: (id: number) => request<TrainingSession>(`/training/sessions/${id}`),
   createTrainingSession: (body: {
     title: string;
     topic?: string;
