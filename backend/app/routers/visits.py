@@ -464,9 +464,9 @@ def move_visit(
         ).all():
             t.status = "done"
 
+    v.version = (v.version or 1) + 1
     db.commit()
     db.refresh(v)
-    v.version = (v.version or 1) + 1
     audit(db, actor=user, action=f"status:{target}", entity_type="visit", entity_ref=v.visit_no,
           ip=request.client.host if request.client else None)
     response = _serialize(db, v, can_track=_has_tracking_permission(db, user), can_view_all=_can_view_all(user))
@@ -488,6 +488,9 @@ def ping_location(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Visit not found")
     if not _can_view_all(user) and v.created_by != user.id and v.host_user_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not your visit")
+    can_track = _has_tracking_permission(db, user)
+    if not can_track:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Location tracking permission required")
     if not v.tracking_enabled:
         raise HTTPException(status.HTTP_409_CONFLICT, "Tracking is not enabled for this visit")
 
@@ -500,7 +503,7 @@ def ping_location(
         v.status = "on_the_way"
     db.commit()
     db.refresh(v)
-    return _serialize(db, v, can_track=True, can_view_all=_can_view_all(user))
+    return _serialize(db, v, can_track=can_track, can_view_all=_can_view_all(user))
 
 
 @router.post("/{visit_id}/notes", status_code=201)
@@ -555,7 +558,7 @@ def close_visit(
     if v.status not in CLOSEABLE_FROM:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"Only a visit in meeting can be closed. This one is {STATUS_LABEL.get(v.status, v.status)}.",
+            f"Only a visit in meeting or follow-up can be closed. This one is {STATUS_LABEL.get(v.status, v.status)}.",
         )
 
     v.outcome_requirement = body.outcome_requirement
@@ -568,12 +571,7 @@ def close_visit(
         v.notes = (v.notes + "\n" + body.notes.strip()).strip()
         db.add(VisitNote(visit_id=v.id, author_id=user.id, body=body.notes.strip()))
 
-    db.commit()
-    db.refresh(v)
-
-    # The visit ends as "completed" once an outcome is recorded; leaving it in
-    # "follow_up" would make the register look unfinished when the decision has
-    # in fact been made.
+    # The visit ends as "completed" once an outcome is recorded.
     v.status = "completed"
     v.closed_at = datetime.now(timezone.utc)
 

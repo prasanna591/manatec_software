@@ -2,8 +2,8 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 /**
- * SecureStore is native-only. On web (Expo web preview) fall back to
- * localStorage so the same auth flow works during quick browser testing.
+ * SecureStore is native-only. Web preview falls back to localStorage (XSS-
+ * exposed; acceptable only for local preview, not production web auth).
  */
 export const storage = {
   async get(key: string): Promise<string | null> {

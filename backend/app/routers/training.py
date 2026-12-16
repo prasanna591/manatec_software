@@ -59,8 +59,10 @@ def _session_out(db: Session, s: TrainingSession) -> TrainingSessionOut:
     )
 
 
-def _employee_ids_for_codes(db: Session, codes: Iterable[str]) -> list[int]:
-    rows = db.scalars(select(Employee.id).where(Employee.code.in_(set(codes)))).all()
+def _user_ids_for_employee_codes(db: Session, codes: Iterable[str]) -> list[int]:
+    rows = db.scalars(
+        select(User.id).join(Employee, Employee.id == User.employee_id).where(Employee.code.in_(set(codes)))
+    ).all()
     return [r for r in rows if r is not None]
 
 
@@ -217,11 +219,11 @@ def create_feedback_form(
 
     # Notify all attendees when published
     if body.is_published:
-        emp_ids = _employee_ids_for_codes(db, session.attendee_codes)
-        for emp_id in emp_ids:
+        user_ids = _user_ids_for_employee_codes(db, session.attendee_codes)
+        for uid in user_ids:
             notify(
                 db,
-                recipient_id=emp_id,
+                recipient_id=uid,
                 title=f"Feedback form: {session.title}",
                 body=f"Please submit feedback for the training '{session.title}' ({session.topic}).",
                 priority="high",
@@ -307,7 +309,7 @@ def publish_feedback_form(
             for emp_id in emp_ids:
                 notify(
                     db,
-                    recipient_id=emp_id,
+                    recipient_id=uid,
                     title=f"Feedback form: {session.title}",
                     body=f"Please submit feedback for the training '{session.title}' ({session.topic}).",
                     priority="high",
@@ -401,9 +403,11 @@ def submit_feedback(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Feedback form not found")
     if not form.is_published:
         raise HTTPException(status.HTTP_409_CONFLICT, "Feedback form is not published")
+    if form.session_id != body.session_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Form does not belong to this session")
 
     # Verify employee attended the session
-    session = db.get(TrainingSession, body.session_id)
+    session = db.get(TrainingSession, form.session_id)
     if not session:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Training session not found")
     if emp.code not in (session.attendee_codes or []):

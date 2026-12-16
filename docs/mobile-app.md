@@ -16,7 +16,7 @@ It is the companion to:
 | `AGENT.md` | repo-wide architecture + backend contract (`Module:action`, error envelope) |
 
 - **App name:** `Manatec Digital` (`mobile/app.json`), slug `manatec-digital`, v1.0.0.
-- **Platforms:** Android, iOS, and web from one codebase.
+- **Platforms:** Android, iOS primary; web supported as preview/dev shell (not hardened for production token storage).
 - **Audience:** plant-floor workers, team leads, department users (Stores, Purchase,
   Planning, HR, security/gate) and administrators — plus the developers maintaining it.
 
@@ -26,7 +26,7 @@ It is the companion to:
 
 | Layer | Choice | Version |
 | --- | --- | --- |
-| Framework | Expo (managed) | `~57.0.26` |
+| Framework | Expo (managed) | `~57.0.34` |
 | Runtime | React Native | `0.86.3` |
 | UI | React | `19.2.3` |
 | Language | TypeScript | `~6.0.3` |
@@ -34,7 +34,8 @@ It is the companion to:
 | Server state | TanStack React Query (+ persist-client) | `^5.104` |
 | On-device storage | `expo-secure-store` (tokens), `@react-native-async-storage/async-storage` 2.2.0 (profile + query cache) | — |
 | Icons | `@expo/vector-icons` (Ionicons only) | `^15.0.2` |
-| Tests | Jest via `jest-expo` | `~29.7` / `~57.0.5` |
+| Notifications / files | `expo-notifications`, `expo-document-picker`, `expo-file-system`, `expo-sharing` | SDK 57 |
+| Tests | Jest via `jest-expo` | `~29.7.0` / `~57.0.6` |
 
 No animation/gesture libraries are used. Motion is hand-rolled on the RN `Animated`
 API in `src/motion.ts` (see §12). The UI is deliberately one component library + one
@@ -61,40 +62,28 @@ token set so the app reads as a single system.
 
 ```
 mobile/
-├── App.tsx                     # provider tree + navigator (entry via index.ts)
+├── App.tsx                     # providers + i18n + navigator
 ├── index.ts                    # registerRootComponent(App)
-├── app.json                    # Expo config (name, icons, plugins)
-├── package.json                # deps, scripts, jest preset
-├── tsconfig.json               # strict TS; "types": ["jest"]
-├── assets/                     # icon + adaptive-icon + favicon
-├── __tests__/                  # jest unit tests (4 suites, 33 tests)
+├── app.json                    # Expo config (name, icons, plugins, EAS placeholders)
+├── eas.json                    # EAS build profiles
+├── package.json                # deps/scripts
+├── tsconfig.json
+├── scripts/check-openapi.mjs   # client path <-> backend OpenAPI contract check
+├── __tests__/                  # Jest unit tests (6 suites, 41 tests)
 └── src/
-    ├── config.ts               # API base resolution (hostFromUri/resolveApiBase)
-    ├── theme.ts                # design tokens + formatters + helpers
-    ├── motion.ts               # reduced-motion, ripple, press feedback, enter
-    ├── unread.ts               # tiny unread-count store for the tab badge
-    ├── api/
-    │   ├── client.ts           # fetch wrapper, tokens, refresh, error model, endpoints
-    │   ├── types.ts            # all API response/request types
-    │   ├── hooks.ts            # query keys + every useQuery/useMutation hook
-    │   ├── queryClient.ts      # QueryClient defaults + CACHE_MAX_AGE
-    │   ├── persister.ts        # AsyncStorage persister + CACHE_BUSTER
-    │   └── QueryProvider.tsx   # PersistQueryClientProvider wrapper
-    ├── auth/
-    │   ├── AuthContext.tsx     # session lifecycle, RBAC helpers, offline state
-    │   ├── permissions.ts      # can/hasModule/anyAction + MODULES + ACTIONS
-    │   ├── session.ts          # error→message classifiers
-    │   ├── storage.ts          # SecureStore (native) / localStorage (web)
-    │   └── profileCache.ts     # last good profile in AsyncStorage (offline)
-    ├── components/
-    │   ├── ui.tsx              # the shared component library
-    │   └── AppErrorBoundary.tsx# top-level crash screen
-    ├── hooks/
-    │   ├── index.ts
-    │   └── useRefreshOnFocus.ts# native focus → refetch bridge
-    ├── navigation/
-    │   └── RootNavigator.tsx   # root states, tabs, work stack, deep links
-    └── screens/                # 26 screen files (see docs/mobile-app-pages.md)
+    ├── config.ts               # API base resolution
+    ├── theme.ts                # tokens + formatters
+    ├── motion.ts               # reduced-motion-aware animation helpers
+    ├── unread.ts               # unread badge store
+    ├── i18n.tsx                # English/Tamil strings + provider
+    ├── push.ts                 # Expo push registration/response handling
+    ├── telemetry.ts            # optional Sentry bootstrap (no hard dep)
+    ├── api/                    # client/types/hooks/queryClient/persister/download
+    ├── auth/                   # AuthContext, session, storage, permissions, profileCache
+    ├── components/             # ui.tsx + AppErrorBoundary
+    ├── hooks/                  # useRefreshOnFocus
+    ├── navigation/             # RootNavigator + services registry + WebShell
+    └── screens/                # 21 screen files (see docs/mobile-app-pages.md)
 ```
 
 ---
@@ -124,6 +113,7 @@ Then open the QR in Expo Go, or press `a` for the Android emulator / `i` for iOS
 | `test` | `jest` | unit tests |
 | `test:watch` | `jest --watch` | watch mode |
 | `typecheck` | `tsc --noEmit` | type gate |
+| `check:api` | `node scripts/check-openapi.mjs` | client/OpenAPI contract check |
 
 ### Environment override
 
@@ -152,10 +142,11 @@ Resolution order (`resolveApiBase()`, config.ts:24):
 | # | Condition | Result |
 |---|---|---|
 | 1 | `EXPO_PUBLIC_API_URL` set | that value (trailing slash stripped) |
-| 2 | Web (`Platform.OS === 'web'`) | `https://localhost:8099/api/v1` |
-| 3 | Metro host derivable | `https://<metro-host>:8099/api/v1` |
-| 4 | Android, no host | `https://10.0.2.2:8099/api/v1` (emulator alias for host loopback) |
-| 5 | Fallback (dev) | `https://127.0.0.1:8099/api/v1` + a `console.warn` |
+| 2 | Web dev (`__DEV__`) | `http://localhost:8099/api/v1` |
+| 2b | Web prod bundle (same-origin) | `${origin}/api/v1` (or `/api/v1`) |
+| 3 | Metro host derivable | `http://<metro-host>:8099/api/v1` in dev, `https://...` in production builds |
+| 4 | Android emulator, no host (dev) | `http://10.0.2.2:8099/api/v1` |
+| 5 | Fallback | `http://127.0.0.1:8099/api/v1` in dev (warns) |
 
 The Metro host is read from `Constants.expoConfig?.hostUri` → `Constants.platform?.hostUri`
 → `Constants.linkingUri` → `Constants.experienceUrl`, via `hostFromUri()` (config.ts:13),
@@ -220,9 +211,7 @@ AppErrorBoundary          # crashes anywhere below never brick the device
 | last good profile | AsyncStorage | `manatec.cached_profile` |
 | React Query disk cache | AsyncStorage | `manatec.query-cache` |
 
-`auth/storage.ts` abstracts SecureStore vs `localStorage` (web preview only). The profile
-cache lives in AsyncStorage (not SecureStore) because a long permission list can exceed
-SecureStore's per-value size ceiling (`auth/profileCache.ts:5`).
+`auth/storage.ts` uses SecureStore on native. Web preview falls back to `localStorage` for tokens (XSS-exposed; use only for local preview, not production web auth). Profile cache lives in AsyncStorage (not SecureStore) because long permission lists can exceed SecureStore's per-value size ceiling.
 
 ### 7.2 Login
 
@@ -363,17 +352,10 @@ by domain:
 | HR | `attendanceToday/Me/Roster`, `attendanceCheckIn/Out`, `leaveBalances/My/Approvals`, `leaveApply/Approve/Reject` |
 | Guests | `guests`, `guestRegister`, `guestAdmit`, `guestCheckout` |
 | Notices | `notices`, `postNotice` |
-| Catalog | `catalogProducts`, `catalogCategories` |
-| Inventory | `inventoryStock`, `inventoryLedger`, `inventoryMovement` |
-| Procurement | `buyList`, `purchaseOrders(+detail/create/issue/receive/cancel)` |
-| Purchase requisitions | `purchaseRequisitions(+detail/submit/approve/createPoFromPr)` |
-| Production | `productionOrders(+create/release/issueMaterial/status/transitions)` |
-| Quotes | `quotes`, `createQuote`, `confirmQuote` |
 | Visits | `visits`, `visitSummary`, `visit`, `createVisit`, `moveVisit`, `addVisitNote`, `closeVisit`, `buyerTracking`, `pingVisitLocation` |
-| Quality | `qualitySummary`, `inspections(+create/submit)`, `ncrs`, `ncr`, `advanceNcr` |
-| Machines | `machines`, `workCenters`, `machineSummary`, `downtimeAnalytics`, `setMachineStatus`, `assignMachineJob`, `reportDowntime`, `resolveDowntime` |
-| Stores | `materialRequests(+create/fulfil/cancel)`, `stockSearch` |
 | Training | `trainingSessions`, `trainingSession`, `createTrainingSession`, `setTrainingSessionStatus`, `trainingFeedbackForms`, `createTrainingFeedbackForm`, `publishTrainingFeedbackForm`, `pendingTrainingFeedback`, `submitTrainingFeedback`, `trainingFeedbackResponses` |
+| Common | `documents(+upload/download)`, `chat(contacts/conversations/messages)`, `taskAttachments(+upload/download)`, `pushToken(register/revoke)` |
+| Removed from mobile scope | catalog/inventory/procurement/purchase reqs/production/quotes/quality/machines/material-requests/stock-search endpoints are not used by the mobile app |
 | Search | `search` |
 
 All response/request types live in `api/types.ts`; hooks derive their types from the
@@ -495,13 +477,15 @@ Controls carry `accessibilityRole`/`accessibilityLabel`/hints; toggles expose
 
 ## 13. Screens
 
-There are **26 screen files** under `src/screens/` (some host both a tab and a route, e.g.
+There are **21 screen files** under `src/screens/` (some host both a tab and a route, e.g.
 `NotificationsScreen` is the Alerts tab, `HomeScreen` the Home tab). Every screen, its
 permission gate, layout, data and states are documented page-by-page in
 **`docs/mobile-app-pages.md` §3–§5`** — keep that file as the single screen reference and
 update it alongside this one when behaviour changes.
 
-Boot/shell screens (`Splash`, `OfflineGate`, `Login`) are defined in `RootNavigator.tsx`.
+Boot/shell screens (`Splash`, `OfflineGate`) and `LoginScreen` are wired by `RootNavigator.tsx`.
+Current in-scope screen files include `DocumentsScreen.tsx` (vault) and `ChatScreen.tsx` (team chat);
+task photo/attachments are handled inside `TasksScreen.tsx`. Removed from scope: catalog/inventory/procurement/production/quality/machines/material-requests/quotes screens.
 
 ---
 
@@ -527,7 +511,7 @@ npx jest            # or npm test
 npx tsc --noEmit    # type gate
 ```
 
-33 tests across 4 suites are expected to pass. `tsconfig.json` includes `"types": ["jest"]`
+41 tests across 6 suites are expected to pass. `tsconfig.json` includes `"types": ["jest"]`
 so `describe`/`it` type-check.
 
 ---

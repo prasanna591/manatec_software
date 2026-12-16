@@ -25,29 +25,28 @@ The app boots into one of four root states, decided in `RootNavigator.tsx`:
 | **Login** | No valid session | `LoginScreen` inside a safe-area shell |
 | **Main tabs** | Authenticated | Bottom tab navigator |
 
-### Bottom tabs (5)
+### Bottom tabs (4)
 
 | Tab | Title | Screen | Notes |
 | --- | --- | --- | --- |
-| Home | `Home` | `HomeScreen` | Personal cockpit |
-| Tasks | `My Tasks` | `TasksScreen` | Assigned work |
-| Work | `Work` (no header) | `ServicesStack` | Module hub + all sub-screens |
-| Alerts | `Alerts` | `NotificationsScreen` | Unread badge on the tab |
-| Profile | `Profile` | `ProfileScreen` | Account, grants, devices |
+| Home | `Home` | `HomeScreen` (+ nested service screens) | Personal cockpit + day services |
+| Tasks | `My Tasks` | `TasksScreen` (+ nested service screens) | Assigned work + work services |
+| Alerts | `Alerts` | `NotificationsScreen` (+ nested service screens) | Unread badge; notices/helpdesk/chat |
+| Profile | `Profile` | `ProfileScreen` (+ nested service screens) | Account/language/push + self-service |
 
-### Work stack
+There is no separate Work tab. Services are distributed across the four tabs (see `mobile/src/navigation/services.ts` / `RootNavigator.tsx`).
 
-`ServicesStack` hosts the hub (`WorkIndex`) plus one sub-screen per module. Sub-screens
-are **only mounted when the role holds the matching `view` grant** (see the gate column
-below); stack routes that the role cannot use do not exist. Each sub-screen gets the
-standard header: white bar, no shadow, primary back chevron.
+### Service stacks
 
+Each tab owns a native stack: a root screen plus permission-gated service screens.
+`ServicesScreen` is available as a grouped services view in the mobile codebase; the
+primary navigation is the 4-tab layout. Deep links route into the matching tab stack.
 ### Deep links (`manatec://` / `https://manatec.app`)
 
-`home`, `tasks`, `work`, `work/attendance`, `work/leave`, `work/visits`, `work/guests`,
-`work/notices`, `work/catalog`, `work/inventory`, `work/procurement`, `work/production`,
-`work/quality`, `work/machines`, `work/material-requests`, `work/quotes`,
-`notifications`, `profile`. Login is not deep-linkable.
+`home`, `tasks`, `notifications`, `profile`, `biometric`, `chat`, `documents`,
+`work/attendance`, `work/leave`, `work/visits`, `work/guests`, `work/notices`,
+`work/directory`, `work/expenses`, `work/helpdesk`, `work/holidays`, `work/overtime`,
+`work/shifts`, `work/training-feedback`. (Web shell also maps `home/*` service paths.) Login is not deep-linkable.
 
 ---
 
@@ -122,33 +121,26 @@ hints; toggles expose `accessibilityState`.
 | 2 | Offline gate | `RootNavigator` | root | stored session |
 | 3 | Login | `LoginScreen` | root | — |
 | 4 | Home | `HomeScreen` | Home tab | any; pulse reader vs `Dashboard:export` |
-| 5 | My Tasks | `TasksScreen` | Tasks tab | own assignments |
-| 6 | Work hub | `ServicesScreen` | Work`/WorkIndex` | composes per-module grants |
-| 7 | Attendance | `AttendanceScreen` | `Work/Attendance` | all |
-| 8 | Leave | `LeaveScreen` | `Work/Leave` | all (approve if `Leave:approve`) |
-| 9 | Visits | `VisitsScreen` | `Work/Visits` | `Visits:view` |
-| 10 | Guest visits | `GuestScreen` | `Work/Guests` | `Guests:view` (gate actions `Guests:approve`) |
-| 11 | Company notices | `NoticesScreen` | `Work/Notices` | `Notifications:view` (post `Notifications:create`) |
-| 12 | Catalogue | `CatalogScreen` | `Work/Catalog` | `Catalog:view` |
-| 13 | Inventory | `StockScreen` | `Work/Stock` | `Inventory:view` (adjust `Inventory:edit`) |
-| 14 | Material requests | `MaterialRequestsScreen` | `Work/MaterialReq` | `MaterialReq:view` (`create`/`edit`) |
-| 15 | Procurement | `ProcurementScreen` | `Work/Procurement` | `Purchase:view` (`create`/`edit`/`approve`) |
-| 16 | Production | `ProductionScreen` | `Work/Production` | `Production:view` (`create`) |
-| 17 | Quality | `QualityScreen` | `Work/Quality` | `Quality:view` (`create`/`edit`) |
-| 18 | Machine shop | `MachineShopScreen` | `Work/Machines` | `Machines:view` (`create`/`edit`) |
-| 19 | Quotations | `QuotesScreen` | `Work/Quotes` | `Quotations:view` (`create`/`approve`) |
+| 5 | My Tasks | `TasksScreen` | Tasks tab | own assignments (attachments allowed for assignee/creator/manager) |
+| 6 | Attendance | `AttendanceScreen` | service | all |
+| 7 | Leave | `LeaveScreen` | service | all (approve if `Leave:approve`) |
+| 8 | My shift | `ShiftsScreen` | service | all |
+| 9 | Holiday calendar | `HolidaysScreen` | service | all (manage gated by permission) |
+| 10 | Visits | `VisitsScreen` | service | `Visits:view` |
+| 11 | Guest visits | `GuestScreen` | service | `Guests:view` |
+| 12 | Company notices | `NoticesScreen` | service | `Notifications:view` (post `Notifications:create`) |
+| 13 | Training feedback | `TrainingFeedbackScreen` | service | `Training:view/create` as applicable |
+| 14 | Expenses | `ExpensesScreen` | service | `Expenses:view/create/approve` |
+| 15 | Overtime | `OvertimeScreen` | service | `Overtime:view/create/approve` |
+| 16 | Helpdesk | `HelpdeskScreen` | service | `Helpdesk:view/create` |
+| 17 | Directory | `DirectoryScreen` | service | `Directory:view` |
+| 18 | Documents | `DocumentsScreen` | service | authenticated (upload gated by UI/action) |
+| 19 | Messages / Chat | `ChatScreen` | service | authenticated active users |
 | 20 | Alerts | `NotificationsScreen` | Alerts tab | all |
-| 21 | Profile | `ProfileScreen` | Profile tab | all |
-| 22 | Biometric | `BiometricScreen` | standalone (Profile → biometric) | — |
-| 23 | Directory | `DirectoryScreen` | `Work/Directory` | `Directory:view` |
-| 24 | Expenses | `ExpensesScreen` | `Work/Expenses` | `Expenses` (`create`/`approve`) |
-| 25 | Helpdesk | `HelpdeskScreen` | `Work/Helpdesk` | `Helpdesk` |
-| 26 | Holidays | `HolidaysScreen` | `Work/Holidays` | all (create/delete gated) |
-| 27 | Overtime | `OvertimeScreen` | `Work/Overtime` | `Overtime` (`create`/`approve`) |
-| 28 | Shifts | `ShiftsScreen` | `Work/Shifts` | all |
-| 29 | Training Feedback | `TrainingFeedbackScreen` | `Work/TrainingFeedback` | `Training:view` (create feedback `Training:create`) |
+| 21 | Profile | `ProfileScreen` | Profile tab | all (language, push toggle, sessions) |
+| 22 | Biometric | `BiometricScreen` | standalone route | — |
 
----
+Out of scope / removed from mobile: Catalog, Inventory, Material requests, Procurement, Production, Quality, Machines, Quotations and the related mobile screens/routes/hooks.
 
 ## 4. Page-by-page views
 
@@ -208,28 +200,6 @@ hints; toggles expose `accessibilityState`.
   its buttons.
 - **States:** loading skeleton, empty ("Nothing outstanding. Enjoy the calm."), error +
   retry, refreshing. Refetches on tab focus.
-
-### 6 · Work hub (`WorkIndex`)
-
-- **Purpose:** the module launcher, scoped to the signed-in role. **Layout (scroll):**
-  1. **Hero card** level 2 with a role-coloured top stripe (`accentFor(role)`): overline
-     **SIGNED IN AS** → role (`display`) → name · code → two chips: coloured "{n}
-     department modules · {n} common" and neutral "{n} permissions".
-  2. **For everyone** — Attendance, Leave, Visits (only if `Visits:view`), Company
-     notices.
-  3. **Gate & security** — Guest visits (only if `Guests:view`).
-  4. **Your department** — Catalogue (`Catalog:view`), Inventory (`Inventory:view`),
-     Material requests (`MaterialReq:view`), Procurement (`Purchase:view`), Production
-     (`Production:view`), Quality (`Quality:view`), Machine shop (`Machines:view`),
-     Quotations (`Quotations:view`) — each shown only when granted.
-  5. If no department modules are granted, an explanatory hint.
-- **Service row:** a 44 px **tinted icon tile** (module accent at 13% alpha, 22 px
-  Ionicons glyph) → title + subtitle (×2) → chevron disc (accent at 12%). Whole row is one
-  pressable with a press-scale; opens the module. Glyphs: Attendance `finger-print`,
-  Leave `calendar`, Visits `walk`, Guests `people`, Notices `megaphone`, Catalogue
-  `pricetags`, Inventory `cube`, Material requests `file-tray-stacked`, Procurement
-  `cart`, Production `construct`, Quality `shield-checkmark`, Machine shop `hardware-chip`,
-  Quotations `document-text`.
 
 ### 7 · Attendance
 
@@ -293,214 +263,31 @@ hints; toggles expose `accessibilityState`.
   3. **Company · {n} posted** header + notice cards (accent rail, title, body, date).
 - **States:** loading, empty (post-first hint differs for posters), error, busy.
 
-### 12 · Catalogue (`Catalog:view`)
 
-- **Purpose:** browse products and prices. **Layout (list, refresh):** a search field
-  (placeholder "Search products, model codes…", 300 ms debounce) → optional error banner →
-  a summary line ("{n} products · avg ₹…") → product cards.
-- **Product card:** image (or a cube placeholder), name (×2), `model · category · family`
-  caption, price (primary, uses `price_raw` when present) with a status badge when not
-  `active`. **Tapping expands inline** to `DetailRow`s: Family, Category, Status, Slug.
-- **Create:** none — the app is view-only here; without `Catalog:create` a footer note
-  reads "Catalogue maintenance rights are required to add products."
-- **States:** loading skeleton, empty (search-aware "Nothing matches “{q}”."), error,
-  denied.
+### 12 - Documents (`DocumentsScreen`)
+- **Purpose:** company/personal document vault with download/share.
+- **Layout:** list grouped by metadata (title/category/size/date) + upload action (file picker) and open/share.
+- **Data:** `/api/v1/documents`, upload multipart, download endpoint.
 
-### 13 · Inventory (`Inventory:view`)
+### 13 - Messages / Chat (`ChatScreen`)
+- **Purpose:** direct employee messaging.
+- **Layout:** conversation list (latest message/unread) + thread view + composer.
+- **Data:** `/api/v1/chat/contacts|conversations|messages`.
 
-- **Purpose:** stock on hand, alerts, movements. **Layout (list, refresh):** item list
-  with on-hand qty and low-stock signals; an item detail shows movements (ledger). With
-  `Inventory:edit`, an **adjustment** sheet: **Quantity delta** + **Reason** →
-  **Cancel** / **Save adjustment**. Movements list has its own loading/empty ("Nothing has
-  been posted against this item yet.") and a **Close** action.
-- **States:** loading, empty, error, denied, busy.
+### 14 - Tasks attachments (inside `TasksScreen`)
+- **Purpose:** photo/file evidence on assigned work.
+- **Layout:** per-task attachments list, upload (camera/file picker) and download/share.
+- **Data:** `/api/v1/tasks/{id}/attachments` (+ download).
 
-### 14 · Material requests (`MaterialReq:view`)
+### 15 - Alerts (`NotificationsScreen`)
+- **Purpose:** in-app notifications.
+- **Layout:** list with unread styling and mark-read; includes shortcuts (e.g. Messages).
 
-- **Purpose:** raise requests against stores and track fulfilment. **Layout:** **{n} open
-  requests** section → **Closed** section. With `MaterialReq:create`, a **Request
-  material** form (Against…, **Items** picker, quantities) → submit. With `MaterialReq:edit`,
-  a request can be **Fulfil from stores** or **Cancel**.
-- **States:** loading, empty, error, denied.
+### 16 - Profile (`ProfileScreen`)
+- **Purpose:** account/session and device settings.
+- **Layout:** profile card, permission summary, language switch (English/Tamil), push notification toggle, sessions/sign-out, biometric entry where available.
 
-### 15 · Procurement (`Purchase:view`)
-
-- **Purpose:** buy-list computation and purchase orders. **Layout:** two tab chips
-  **BUY-LIST / Orders**.
-  - **Buy-list:** **1 · Select product** (chips/list) → **2 · Quantity** → **Compute
-    buy-list** → catalogue suggestions showed as rows.
-  - **Orders:** PO cards with supplier, **Expected** date, **Value** (`formatCurrency`),
-    and an **OVERDUE** badge; `Purchase:edit`/`approve` gate **Cancel**, **Issue to
-    supplier**, **Cancel order**; receiving flows through **Confirm receipt** (qty) with
-    **Cancel**.
-- **States:** loading, empty ("Seed the catalogue to plan buys." / "Raise one from the
-  buy-list tab."), error, denied.
-
-### 16 · Production (`Production:view`)
-
-- **Purpose:** manufacturing orders. **Layout (list, refresh):** a **Plan manufacturing
-  order** form (**Select product** → **Quantity** → submit, with `Production:create`);
-  order cards show product, progress, **Due** date, **Material pending**, and **From
-  quote** when raised off a quote. Status transitions available per grant.
-- **States:** loading, empty, error, denied.
-
-### 17 · Quality (`Quality:view`)
-
-- **Purpose:** inspections, checklists and NCRs. **Layout:** tab chips **Inspections /
-  NCRs**.
-  - **Inspections:** summary `StatTile`s (Pending, Failed, Open NCRs) → alert `Badge`s
-    (OVERDUE / CRITICAL / awaiting verification) → kind chips (Incoming / In process /
-    Final) → inspection cards; opening one shows the **Checklist** (line items with
-    pass/fail/rework/pending), with **Remarks** and submit gated on `Quality:edit`.
-    `Quality:create` opens **New inspection** (Reference, Product, Serial, Quantity,
-    **Severity**) → **Create inspection**.
-  - **NCRs:** **{n} NCRs** list; a card shows issue, detected time, reference, qty,
-    root cause, corrective/preventive action, verification. With `Quality:edit`, **To move
-    this forward** captures Root cause, Corrective action, Verification evidence.
-- **States:** loading, empty ("A failed inspection raises an NCR automatically."), error,
-  denied.
-
-### 18 · Machine shop (`Machines:view`)
-
-- **Purpose:** machine status, jobs, downtime. **Layout:** tab chips **Machines /
-  Downtime**.
-  - **Machines:** **{n} machines** list with status tones (running/idle/setup/
-    maintenance/down/offline). A machine expands to **Report downtime** (reason codes),
-    **Start a job**, and **Set status** (`Machines:edit`/`create`).
-  - **Downtime:** two `StatTile`s **Stops (30d)** and **Lost hours** → **Why machines
-    stopped** (reason breakdown with `Meter`s) → **Recent stops** and **Per machine**
-    tables; an open stop offers **Clear the stop**.
-- **States:** loading, empty ("Nothing has stopped in the last 30 days." / "No machines
-  registered"), error, denied.
-
-### 19 · Quotations (`Quotations:view`)
-
-- **Purpose:** sales quotes. **Layout (list, refresh):** with `Quotations:create`, an
-  **Add product** → **Product**, **Customer** (name + contact), **Quantity & price**
-  (quantity + unit price) → **Create quote**. Quote cards show unit price, total,
-  promised date, **Buildable now**, and (with `Quotations:approve`) **Confirm → production
-  order**.
-- **States:** loading, empty, error, denied.
-
-### 20 · Alerts (`Notifications` tab)
-
-- **Purpose:** the notification inbox. **Layout:** tab chips **All (n) / Unread (n)** →
-  optional error banner → notification list.
-- **Notification card:** coloured priority rail, unread dot when unread, title (×2),
-  priority chip, body, and a meta line (`entity_type entity_ref · timestamp`). Unread
-  cards get a primary border and a 5% primary tint. **Tapping marks it read** and updates
-  the tab badge.
-- **States:** loading, empty ("You are all caught up" / "No notifications"), error,
-  refreshing.
-
-### 21 · Profile
-
-- **Purpose:** account, access, devices, sign-out. **Layout (scroll):**
-  1. **Hero** (centred): Monogram (initials, 72) → display name → `username` or "platform
-     account" → primary role chip with a shield glyph.
-  2. **Account** card: Employee code, Username, Department (`#id`), Permission grants
-     (count).
-  3. **Access by module (n)** card: each module row lists its granted actions as chips
-     (readable labels from `ACTIONS`); footnote: *"Access is enforced by the server.
-     Hiding a control never grants a permission."*
-  4. **Active devices (n)** card: each session shows device/user-agent, IP, and last-used
-     time (or "current"); a helper line when empty.
-  5. **Sign out** (danger) and **Sign out of all devices** (secondary); both with icons.
-- **States:** sessions are best-effort (refetched on focus; failures degrade to an empty
-  list, never block the screen).
-
-### 22 · Biometric
-
-- **Purpose:** biometric re-auth convenience (Face ID / fingerprint). **Layout:** full-screen
-  prompt → `expo-local-authentication` result → on success, extends the 24h biometric
-  window; on failure, falls back to password sign-in.
-- **Gate:** not in the Work stack — opened from ProfileScreen's biometric toggle.
-- **States:** idle, authenticating, success, fallback-to-password.
-
-### 23 · Directory
-
-- **Purpose:** employee directory lookup. **Layout (list, refresh):** search field →
-  employee cards (Monogram, name, code, department, role, email, phone).
-- **Gate:** `Directory:view`.
-- **States:** loading, empty ("No employees found."), error, denied.
-
-### 24 · Expenses
-
-- **Purpose:** expense claims + approvals. **Layout (scroll, refresh):**
-  1. **My claims** — list with status badges (`pending`, `approved`, `rejected`,
-     `cancelled`), amount (INR), date, category.
-  2. **Create claim** — toggled form: category (chips) → amount → expense date →
-     description → submit.
-  3. **Approvals (n)** — only with `Expenses:approve`: claim cards with **Approve** /
-     **Reject**.
-- **States:** loading, empty, error, denied, busy.
-
-### 25 · Helpdesk
-
-- **Purpose:** support tickets — raise, track, resolve. **Layout (scroll, refresh):**
-  1. **My tickets** — list with category, priority, status tags.
-  2. **Create ticket** — form: category → subject → description → submit.
-  3. **Queue (n)** — only with `Helpdesk` approve/edit: tickets to take/resolve/close.
-- **States:** loading, empty, error, denied, busy.
-
-### 26 · Holidays
-
-- **Purpose:** plant holiday calendar. **Layout (list, refresh):**
-  1. **Next holiday** card (date, name, kind).
-  2. **Month-grouped listing** — past/future styling, holiday cards (name, date, kind
-     badge, note).
-  3. **Add holiday** — only with permission: name → date → kind → note → submit.
-  4. **Delete holiday** — permission-gated action on each past/future row.
-- **States:** loading, empty, error, denied, busy.
-
-### 27 · Overtime
-
-- **Purpose:** overtime requests + approvals. **Layout (scroll, refresh):**
-  1. **My requests** — list with work date, minutes, reason, status badge.
-  2. **Create request** — form: work date → minutes (15–720) → reason → submit.
-  3. **Approvals (n)** — only with `Overtime:approve`: request cards with **Approve** /
-     **Reject**.
-- **States:** loading, empty, error, denied, busy.
-
-### 28 · Shifts
-
-- **Purpose:** 14-day personal shift roster. **Layout (scroll, refresh):**
-  1. **Today hero card** — shift name + window + check-in status.
-  2. **Next 14 days** — day/date chips, shift labels, OFF/holiday markers.
-  3. **Attendance overlay** — check-in/check-out times from the same-day attendance row.
-- **States:** loading, empty, error.
-
-### 29 · Training Feedback (`Training:view`)
-
-- **Purpose:** submit post-training feedback for sessions the employee attended.
-- **Gate:** `AccessDenied` without `Training:view`. **Layout (list, refresh):**
-  1. **Pending forms** — list of feedback forms published for sessions the employee
-     attended but has not yet responded to. Each card shows form title, session title
-     and topic, session date, instructions, and questions (rating stars, boolean,
-     choice, or text inputs).
-  2. **Submit** — tapping "Submit Feedback" sends answers to the server. Required
-     questions must be answered first. On success, the form is removed from the list
-     and a "Submitted" badge is shown.
-- **States:** loading, empty ("No pending feedback"), error, busy.
-
----
-
-## 5. Cross-cutting behaviour
-
-- **Session & tokens:** access token refreshed in the background (single-flight, proactive
-  renewal before expiry); a hard failure routes to the offline gate, not login.
-- **Unread badge:** a tiny store (`unread.ts`) is updated by the Home and Alerts screens
-  and drives the Alerts tab badge.
-- **Refresh model:** focus-driven (`useFocusEffect` / `useRefreshOnFocus`) plus
-  pull-to-refresh on list screens; React Query screens (`TasksScreen`) refetch on focus.
-- **Permissions:** `can(module, action)` is the only gate. Screens render `AccessDenied`
-  when a `view` grant is missing; mutating controls are hidden/disabled without the
-  matching action. The server still enforces every call.
-- **Time:** all datetimes render in Asia/Kolkata via the shared formatters.
-- **Empty / negative numerics:** missing fields render `NOT_SET` ("Not set"); alert
-  metrics only turn `danger` when non-zero.
-
----
-
-*Source of truth for behaviour is the code under `mobile/src/`. This document mirrors it;
-update both together.*
+## 5. Notes
+- Removed from mobile scope (screens/routes/hooks): Catalogue, Inventory, Material Requests, Procurement, Production, Quality, Machines/Spare parts, Quotations.
+- Permission enforcement is server-side; UI hides/disables gated actions.
+- New common-app features delivered: push notifications, documents vault, team chat, English/Tamil UI, task photo/attachments.

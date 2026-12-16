@@ -318,7 +318,7 @@ export const api = {
     return request<import('./types').DirectoryEntry[]>(`/directory${qs}`);
   },
   // ── TRAINING & FEEDBACK ────────────────────────────────────────────────
-  trainingSessions: () => request<{ items: TrainingSession[] }>('/training/sessions'),
+  trainingSessions: () => request<TrainingSession[]>('/training/sessions'),
   createTrainingSession: (body: {
     title: string;
     topic?: string;
@@ -343,7 +343,7 @@ export const api = {
     const q = new URLSearchParams();
     if (session_id != null) q.set('session_id', String(session_id));
     const s = q.toString();
-    return request<{ items: TrainingFeedbackForm[] }>(`/training/feedback-forms${s ? `?${s}` : ''}`);
+    return request<TrainingFeedbackForm[]>(`/training/feedback-forms${s ? `?${s}` : ''}`);
   },
   createTrainingFeedbackForm: (body: {
     session_id: number;
@@ -367,7 +367,7 @@ export const api = {
     if (session_id != null) q.set('session_id', String(session_id));
     if (form_id != null) q.set('form_id', String(form_id));
     const s = q.toString();
-    return request<{ items: TrainingFeedbackResponse[] }>(`/training/feedback/responses${s ? `?${s}` : ''}`);
+    return request<TrainingFeedbackResponse[]>(`/training/feedback/responses${s ? `?${s}` : ''}`);
   },
 
 };

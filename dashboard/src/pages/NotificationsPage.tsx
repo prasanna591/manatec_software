@@ -62,58 +62,60 @@ export default function NotificationsPage() {
 
   const visible = tab === 'unread' ? items.filter((n) => !n.read) : items;
 
+  const list = (
+    <div style={{ background: '#fff', borderRadius: 8 }}>
+      <List<Notification>
+        loading={notificationsQuery.isLoading}
+        dataSource={visible}
+        locale={{ emptyText: <Empty description="No notifications" /> }}
+        renderItem={(n) => (
+          <List.Item
+            style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0' }}
+            extra={
+              !n.read ? (
+                <Button
+                  size="small"
+                  loading={markRead.isPending}
+                  onClick={() => markRead.mutate(n.id)}
+                >
+                  Mark read
+                </Button>
+              ) : (
+                <Tag color={PRIORITY_COLOR[n.priority] ?? 'default'}>{n.priority}</Tag>
+              )
+            }
+          >
+            <List.Item.Meta
+              title={
+                <span>
+                  {n.title}
+                  {!n.read ? <Tag color="blue" style={{ marginLeft: 8 }}>New</Tag> : null}
+                </span>
+              }
+              description={
+                <>
+                  {n.body ? <div>{n.body}</div> : null}
+                  <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
+                    {n.entity_type ? `${n.entity_type} ${n.entity_ref ?? ''} - ` : ''}
+                    {new Date(n.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
+                  </div>
+                </>
+              }
+            />
+          </List.Item>
+        )}
+      />
+    </div>
+  );
+
   return (
     <Tabs
       activeKey={tab}
       onChange={(k) => setTab(k as 'all' | 'unread')}
       items={[
-        { key: 'all', label: 'All' },
-        { key: 'unread', label: `Unread (${unreadCount})` },
+        { key: 'all', label: 'All', children: list },
+        { key: 'unread', label: `Unread (${unreadCount})`, children: list },
       ]}
-    >
-      <div style={{ background: '#fff', borderRadius: 8 }}>
-        <List<Notification>
-          loading={notificationsQuery.isLoading}
-          dataSource={visible}
-          locale={{ emptyText: <Empty description="No notifications" /> }}
-          renderItem={(n) => (
-            <List.Item
-              style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0' }}
-              extra={
-                !n.read ? (
-                  <Button
-                    size="small"
-                    loading={markRead.isPending}
-                    onClick={() => markRead.mutate(n.id)}
-                  >
-                    Mark read
-                  </Button>
-                ) : (
-                  <Tag color={PRIORITY_COLOR[n.priority] ?? 'default'}>{n.priority}</Tag>
-                )
-              }
-            >
-              <List.Item.Meta
-                title={
-                  <span>
-                    {n.title}
-                    {!n.read ? <Tag color="blue" style={{ marginLeft: 8 }}>New</Tag> : null}
-                  </span>
-                }
-                description={
-                  <>
-                    {n.body ? <div>{n.body}</div> : null}
-                    <div style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
-                      {n.entity_type ? `${n.entity_type} ${n.entity_ref ?? ''} · ` : ''}
-                      {new Date(n.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
-                    </div>
-                  </>
-                }
-              />
-            </List.Item>
-          )}
-        />
-      </div>
-    </Tabs>
+    />
   );
 }

@@ -5,7 +5,7 @@ from app.main import app
 from fastapi.testclient import TestClient
 
 
-def _login(client: TestClient, username: str, password: str = "demo123") -> str:
+def _login(client: TestClient, username: str, password: str = "testpass123") -> str:
     r = client.post("/api/v1/auth/login", data={"username": username, "password": password})
     assert r.status_code == 200, r.text
     return r.json()["access_token"]
@@ -19,7 +19,7 @@ def test_attendance_checkin_checkout_and_roster():
     with TestClient(app) as client:
         op = _login(client, "operator")
         r = client.post("/api/v1/attendance/check-in", headers=_h(op))
-        assert r.status_code in (200, 409)  # 409 when demo seed already checked in
+        assert r.status_code in (200, 409)  # 409 when already checked in
         today = client.get("/api/v1/attendance/today", headers=_h(op)).json()
         assert today["status"] in ("present", "checked_out")
 

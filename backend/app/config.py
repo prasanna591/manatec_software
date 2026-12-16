@@ -17,15 +17,13 @@ class Settings(BaseSettings):
     # AGENT.md §3: access 15-30 min, refreshed ~120 s early by clients.
     access_token_minutes: int = 30
     refresh_expire_days: int = 14        # FRS 5.3 refresh token
-    mock_erp_items: int = 54             # size of mock ERP catalogue
-    seed_demo: bool = False              # demo users/tasks/operational rows (tests enable it)
     # Password for the bootstrap admin on a fresh database. Required outside
     # dev; dev falls back to "admin123" for local iteration only.
     bootstrap_admin_password: str | None = None
     # Run Alembic migrations during app startup (dev convenience; keep off in
     # production and migrate explicitly in the deploy step).
     run_migrations_on_startup: bool = True
-    app_env: str = "dev"                 # dev | staging | prod — gates demo seeding
+    app_env: str = "dev"                 # dev | staging | prod
     # Wall-clock timezone for shift windows (shift start/end are plant-local
     # "HH:MM"). Punches/timestamps are stored in UTC; convert at the boundary.
     plant_timezone: str = "Asia/Kolkata"
@@ -53,13 +51,6 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _enforce_production_security(self) -> "Settings":
-        # --- seed_demo must never run in staging/prod ---
-        if self.seed_demo and self.app_env != "dev":
-            raise ValueError(
-                "seed_demo must be false in non-dev environments "
-                f"(got app_env={self.app_env!r}). Set SEED_DEMO=false."
-            )
-
         # --- migrations are an explicit deploy step outside dev ---
         if self.app_env != "dev" and self.run_migrations_on_startup:
             raise ValueError(

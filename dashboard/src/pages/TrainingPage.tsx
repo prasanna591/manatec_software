@@ -53,9 +53,9 @@ export default function TrainingPage() {
         api.trainingFeedbackForms(),
         api.trainingFeedbackResponses(),
       ]);
-      setSessions(s.items);
-      setForms(f.items);
-      setResponses(r.items);
+      setSessions(Array.isArray(s) ? s : []);
+      setForms(Array.isArray(f) ? f : []);
+      setResponses(Array.isArray(r) ? r : []);
     } catch (e) {
       if (isSessionExpired(e)) return void signOut();
       message.error(e instanceof Error ? e.message : 'Failed to load training data');

@@ -50,7 +50,7 @@ class MockERP:
     """Deterministic mock ERP. Same shape as the documented REST contract."""
 
     def __init__(self, item_count: int | None = None) -> None:
-        self.item_count = item_count or get_settings().mock_erp_items
+        self.item_count = item_count or 54
 
     # ── masters ────────────────────────────────────────────────────────
     def items(self) -> list[dict]:

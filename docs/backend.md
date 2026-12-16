@@ -8,7 +8,7 @@ and domain service.
 - **DB:** SQLite by default (`sqlite:///./manatec.db`); Postgres via `DATABASE_URL`
 - **Dev port:** `8099` (canonical). API is served under **`/api/v1`**
 - **Auth:** OAuth2 password grant, JWT access + rotating refresh tokens
-- **Scale:** 25 routers · **150** endpoints under `/api/v1` · 46 ORM models
+- **Scale:** 23 router modules · **136** OpenAPI operations across **112** `/api/v1` paths · 35 ORM models
 
 Related docs: `Manatec-FRS.md` (product spec / requirement source), `AGENT.md`
 (repo + API contract), `docs/mobile-app.md` and `docs/mobile-app-pages.md`
@@ -27,9 +27,11 @@ uvicorn app.main:app --reload --port 8099
 
 Or from the repo root: `make run` (see root `Makefile`).
 
-- On startup the `lifespan` hook (`app/main.py:50`) calls `seed.init_db()`:
-  creates tables, seeds the RBAC matrix, demo users/tasks, and the
-  manufacturing spine. All seeding is **idempotent**.
+- On startup the `lifespan` hook (`app/main.py`) calls `seed.init_db()`:
+  runs Alembic migrations (dev default), then seeds structural reference data
+  only (RBAC roles/permissions, departments, shifts, holidays, department heads,
+  current-year leave balances, and a bootstrap admin when the DB is fresh).
+  No demo users/tasks and no mock ERP sync run at startup. Seeding is **idempotent**.
 - Docs UI: `/docs` (Swagger), `/health`, `/`. **Docs endpoints are disabled
   when `APP_ENV=prod`.**
 - Tests: `python -m pytest` (27 tests across `tests/test_phase1.py`,
@@ -37,7 +39,7 @@ Or from the repo root: `make run` (see root `Makefile`).
   bcrypt); allow >120 s.
 - Key config (`app/config.py`): `access_token_minutes=30`,
   `refresh_expire_days=14`, `mock_erp_items=54`,
-  `seed_demo=True`, `jwt_secret` (env `JWT_SECRET`), `app_env` (`dev`|`staging`|`prod`),
+  `jwt_secret` (env `JWT_SECRET`), `app_env` (`dev`|`staging`|`prod`),
   `cors_allow_origins`, `force_https`, `max_request_size`,
   `auth_rate_limit_per_minute`.
 
@@ -50,12 +52,15 @@ Or from the repo root: `make run` (see root `Makefile`).
 | `DATABASE_URL` | Yes | `sqlite:///./manatec.db` | PostgreSQL required in prod |
 | `CORS_ALLOW_ORIGINS` | Yes (prod) | `` | Comma-separated HTTPS origins |
 | `FORCE_HTTPS` | Yes (prod) | `false` | Must be `true` in prod |
-| `SEED_DEMO` | Yes | `true` | Must be `false` in staging/prod |
+| `BOOTSTRAP_ADMIN_PASSWORD` | Yes (non-dev fresh DB) | `` | Required outside dev when creating the first admin |
 | `DB_POOL_SIZE` | No | `10` | PostgreSQL pool size |
 | `DB_MAX_OVERFLOW` | No | `20` | PostgreSQL max overflow |
 | `DB_POOL_TIMEOUT` | No | `30` | Pool get timeout (seconds) |
 | `DB_POOL_RECYCLE` | No | `1800` | Pool recycle (seconds) |
 | `MAX_REQUEST_SIZE` | No | `10485760` | Max request body (bytes) |
+| `TRUST_FORWARDED_FOR` | No | `false` | Trust `X-Forwarded-For` only behind a trusted proxy |
+| `REQUEST_TIMEOUT_SECONDS` | No | `30` | Request timeout |
+| `UPLOADS_DIR` | No | `uploads` | Local dir for document vault / task attachments |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | No | `30` | Auth endpoint rate limit |
 
 ---
@@ -188,34 +193,24 @@ Each cell is a set of permission letters (`-` = none).
 Extra roles not in the FRS table: `STK` (`Inventory:RCE`, `Attendance:RCE`,
 `Guests:RC`), `ROBOT` (none). `ADMIN` bypasses all checks.
 
-### Demo accounts (`seed.py`, dev only — password `demo123`)
-| Dept | Role | Username | Name |
-|---|---|---|---|
-| MGMT | MGMT | manager | Meena Manager |
-| COMM | COMM | commercial | Karthik Commercial |
-| PLAN | PLNR | planner | Priya Planner |
-| PROD | OPER | operator | Arun Operator |
-| PROD | SUP | prod_sup | Suresh Supervisor |
-| STOR | STORE | stores | Divya Stores |
-| PURC | PUR | purchase | Ravi Purchase |
-| LOGI | LOG | logistics | Lakshmi Logistics |
-| QUAL | QINSP | quality | Ganesh Quality |
-| ENGI | ENG | engineer | Nithya Engineer |
-| HRAD | HR | hr | Anjali HR |
-
-`seed_demo` also creates 10 demo tasks (work orders, inspections, approvals,
-etc.) so the dashboard/mobile have data on first boot.
+### Bootstrap admin / test users
+- Fresh DB bootstrap creates only the structural admin (`admin`). In dev the
+  fallback password is `admin123`; outside dev set `BOOTSTRAP_ADMIN_PASSWORD`.
+- Runtime code contains no demo-user seeding. Backend tests (`backend/conftest.py`)
+  create their own throwaway users/employees/roles inside a temporary test DB
+  (password `testpass123`) for workflow coverage.
 
 ---
 
 ## 5. Data model (`app/models.py`)
 
-46 ORM classes grouped by area:
+35 ORM classes grouped by area:
 
 - **Org / auth:** `Department`, `Role`, `Permission`, `Employee`, `User`,
   `RefreshSession`.
 - **ERP / sync:** `ERPObjCache`, `SyncJob`.
-- **Cross-cutting:** `AuditLog`, `Notification`, `Task`.
+- **Cross-cutting:** `AuditLog`, `Notification`, `Task`, `PushToken`, `Document`,
+  `ChatMessage`, `TaskAttachment`.
 - **Stores / inventory:** `StockBalance`, `StockMovement`, `GoodsReceiptNote`,
   `MaterialIssue`, `MaterialRequest`, `PurchaseRequisition`, `TransferOrder`,
   `StockTake`, `InventoryLedger`, `InventoryStock`, `Warehouse`.
@@ -756,6 +751,7 @@ Feedback response fields: `form_id`, `session_id`, `employee_id`, `answers`
 - `ADMIN` role bypasses RBAC entirely and is **not** the FRS `MGMT` role.
 - Import routes are singular (`/api/v1/import/bom`, `/api/v1/import/inventory`),
   not `/imports/…`.
-- Demo accounts and `seed_demo` are dev-only; disable in production and set a
+- No demo accounts/tasks are seeded at runtime. For a fresh non-dev DB set a
+  strong `BOOTSTRAP_ADMIN_PASSWORD`, `JWT_SECRET`, and PostgreSQL `DATABASE_URL`; keep a
   real `JWT_SECRET` plus a tightened `CORS_ALLOW_ORIGINS`.
 - Test suite is slow (>120 s); it hits a real DB and bcrypt.

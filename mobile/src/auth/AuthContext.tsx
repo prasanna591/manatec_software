@@ -61,6 +61,7 @@ async function clearSession(): Promise<void> {
     storage.remove(REFRESH_KEY),
     storage.remove(BIOMETRIC_KEY),
     storage.remove(BIOMETRIC_AT_KEY),
+    storage.remove('manatec.push_token'),
     clearCachedProfile(),
   ]);
 }
@@ -273,9 +274,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    // Start revocation while the access token is still set, then leave the UI
-    // immediately instead of waiting for an offline request to time out.
-    const revoke = api.logout(getRefreshToken());
+    // Revoke push token + server session while access token is still set,
+    // then clear local state immediately (never block on offline timeout).
+    const refresh = getRefreshToken();
+    const pushToken = await storage.get('manatec.push_token').catch(() => null);
+    const revoke = Promise.allSettled([
+      pushToken ? api.unregisterPushToken(pushToken).catch(() => undefined) : Promise.resolve(),
+      api.logout(refresh),
+    ]);
     setUser(null);
     setAuthError(null);
     setOffline(false);
@@ -286,7 +292,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOutAll = useCallback(async () => {
-    const revokeAll = api.logoutAll().catch(() => undefined);
+    const pushToken = await storage.get('manatec.push_token').catch(() => null);
+    const revokeAll = Promise.allSettled([
+      pushToken ? api.unregisterPushToken(pushToken).catch(() => undefined) : Promise.resolve(),
+      api.logoutAll().catch(() => undefined),
+    ]);
     setUser(null);
     setAuthError(null);
     setOffline(false);
@@ -297,6 +307,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const invalidate = useCallback(async () => {
+    const pushToken = await storage.get('manatec.push_token').catch(() => null);
+    if (pushToken) await api.unregisterPushToken(pushToken).catch(() => undefined);
     await clearSession();
     setUser(null);
     setOffline(false);

@@ -185,6 +185,10 @@ def create_user(
     role = db.scalar(select(Role).where(Role.code == body.role_code))
     if not role:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown role")
+    if role.code == "ADMIN" and actor.role.code != "ADMIN":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an administrator can assign the ADMIN role")
+    if body.employee_id and not db.get(Employee, body.employee_id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown employee_id")
     user = User(
         username=body.username,
         password_hash=hash_password(body.password),
@@ -221,6 +225,10 @@ def update_user(
         role = db.scalar(select(Role).where(Role.code == body.role_code))
         if not role:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown role")
+        if role.code == "ADMIN" and actor.role.code != "ADMIN":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an administrator can assign the ADMIN role")
+    if body.employee_id is not None and body.employee_id and not db.get(Employee, body.employee_id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unknown employee_id")
     before = {"username": user.username, "role_id": user.role_id, "employee_id": user.employee_id,
               "active": user.active}
     changes = body.model_dump(exclude_unset=True)
@@ -422,6 +430,10 @@ def import_employees(
             if not role:
                 results.append({"row": index, "employee_code": emp_code, "status": emp_status,
                                 "detail": f"employee saved, but unknown role_code '{role_code}'"})
+                continue
+            if role.code == "ADMIN" and actor.role.code != "ADMIN":
+                results.append({"row": index, "employee_code": emp_code, "status": emp_status,
+                                "detail": "employee saved, but only an administrator can assign ADMIN"})
                 continue
             if db.scalar(select(User).where(User.username == username)):
                 results.append({"row": index, "employee_code": emp_code, "status": emp_status,

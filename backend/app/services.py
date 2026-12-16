@@ -28,8 +28,8 @@ def idempotency_check(db: Session, key: str | None) -> dict | None:
 
     A brand-new key is marked "pending" (202) so a duplicate arriving while the
     first request is in flight is rejected with 409. A completed key replays
-    its stored response. Returns ``{"__idempotency_conflict__": True}`` when the
-    key is still pending.
+    its stored response. Pending keys older than 60s are treated as abandoned
+    (e.g. request failed before storing a response) and may be retried.
     """
     if not key:
         return None
@@ -39,7 +39,13 @@ def idempotency_check(db: Session, key: str | None) -> dict | None:
         db.commit()
         return None
     if row.status_code == 202:
-        return {"__idempotency_conflict__": True}
+        age = (utcnow() - as_utc(row.created_at)).total_seconds() if row.created_at else 999
+        if age <= 60:
+            return {"__idempotency_conflict__": True}
+        # stale pending (abandoned) — allow retry by refreshing marker
+        row.created_at = utcnow()
+        db.commit()
+        return None
     return row.response
 
 
@@ -91,16 +97,6 @@ def audit(
     )
     db.add(row)
     db.commit()
-    # Best-effort Expo push fan-out (no-op when the user has no registered token).
-    from .push import send_expo_push
-
-    send_expo_push(
-        db,
-        user_id=recipient_id,
-        title=title,
-        body=body,
-        data={"entity_type": entity_type, "entity_ref": entity_ref},
-    )
     return row
 
 
@@ -126,4 +122,16 @@ def notify(
     )
     db.add(row)
     db.commit()
+    try:
+        from .push import send_expo_push
+
+        send_expo_push(
+            db,
+            user_id=recipient_id,
+            title=title,
+            body=body,
+            data={"entity_type": entity_type, "entity_ref": entity_ref},
+        )
+    except Exception:
+        pass
     return row

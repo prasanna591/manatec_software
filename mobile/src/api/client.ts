@@ -273,7 +273,13 @@ async function parseError(res: Response): Promise<ApiError> {
 /** Refresh this far ahead of the real expiry so a request never races the clock. */
 const REFRESH_LEEWAY_SECONDS = 120;
 
-async function request<T>(path: string, init: RequestInit = {}, isRetry = false): Promise<T> {
+function newIdempotencyKey(): string {
+  const c: any = (globalThis as any).crypto;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, isRetry = false, idemKey?: string): Promise<T> {
   // Proactive: renew before the token dies rather than after a 401.
   if (!isRetry && accessToken && secondsUntilExpiry(accessToken) <= REFRESH_LEEWAY_SECONDS) {
     await refreshAccessToken();
@@ -292,7 +298,7 @@ async function request<T>(path: string, init: RequestInit = {}, isRetry = false)
   // Reactive fallback for a token revoked server-side before its exp.
   let refreshFailure: 'network' | 'auth' | null = null;
   if (res.status === 401 && !isRetry && refreshToken) {
-    if (await refreshAccessToken()) return request<T>(path, init, true);
+    if (await refreshAccessToken()) return request<T>(path, init, true, idempotencyKey);
     refreshFailure = lastRefreshFailure;
   }
 

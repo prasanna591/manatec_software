@@ -8,7 +8,7 @@ from app.main import app
 from fastapi.testclient import TestClient
 
 
-def _login(client: TestClient, username: str, password: str = "demo123") -> str:
+def _login(client: TestClient, username: str, password: str = "testpass123") -> str:
     r = client.post("/api/v1/auth/login", data={"username": username, "password": password})
     assert r.status_code == 200, r.text
     return r.json()["access_token"]

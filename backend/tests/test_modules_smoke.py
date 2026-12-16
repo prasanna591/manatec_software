@@ -31,7 +31,7 @@ SKIP_PATHS = {
 SKIP_PREFIXES = ("/api/v1/auth/",)
 
 
-def _login(client: TestClient, username: str, password: str = "demo123") -> str:
+def _login(client: TestClient, username: str, password: str = "testpass123") -> str:
     r = client.post(
         "/api/v1/auth/login",
         data={"username": username, "password": password},
@@ -97,8 +97,8 @@ def test_every_route_returns_no_server_error_as_admin():
         assert not failures, f"server errors: {failures[:20]}"
 
 
-def test_demo_roles_can_reach_their_own_scope():
-    """Each demo employee can at least read /me and the directory without 5xx."""
+def test_fixture_roles_can_reach_their_own_scope():
+    """Each fixture employee can at least read /me and the directory without 5xx."""
     roles = [
         "manager", "commercial", "planner", "operator", "prod_sup", "stores",
         "purchase", "logistics", "quality", "engineer", "hr",

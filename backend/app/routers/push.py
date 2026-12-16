@@ -22,10 +22,11 @@ class TokenIn(BaseModel):
 def register_token(body: TokenIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     row = db.scalar(select(PushToken).where(PushToken.token == body.token))
     if row is None:
-        row = PushToken(user_id=user.id, token=body.token, platform=body.platform)
-        db.add(row)
+        db.add(PushToken(user_id=user.id, token=body.token, platform=body.platform))
+    elif row.user_id != user.id:
+        # Do not transfer a token between accounts; clients must unregister first.
+        return {"ok": True}
     else:
-        row.user_id = user.id
         row.platform = body.platform or row.platform
     db.commit()
     return {"ok": True}

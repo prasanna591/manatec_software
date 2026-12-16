@@ -4,6 +4,9 @@ import * as Notifications from 'expo-notifications';
 
 import { api } from './api/client';
 import { IS_WEB } from './api/client';
+import { storage } from './auth/storage';
+
+const PUSH_TOKEN_KEY = 'manatec.push_token';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -48,6 +51,7 @@ export async function registerPushIfPermitted(): Promise<string | null> {
     const token = await fetchExpoToken();
     if (!token) return null;
     await api.registerPushToken(token, Platform.OS);
+    await storage.set(PUSH_TOKEN_KEY, token).catch(() => undefined);
     return token;
   } catch {
     return null;
@@ -70,15 +74,37 @@ export async function enablePushNotifications(): Promise<string | null> {
   const token = await fetchExpoToken();
   if (!token) return null;
   await api.registerPushToken(token, Platform.OS);
+  await storage.set(PUSH_TOKEN_KEY, token).catch(() => undefined);
   return token;
 }
 
 export async function disablePushNotifications(token: string | null): Promise<void> {
-  if (IS_WEB || !token) return;
+  if (IS_WEB) return;
+  const resolved = token ?? await storage.get(PUSH_TOKEN_KEY);
+  if (!resolved) return;
+  try {
+    await api.unregisterPushToken(resolved);
+  } catch {
+    // Best-effort: local toggle still reflects the user's choice.
+  } finally {
+    await storage.remove(PUSH_TOKEN_KEY).catch(() => undefined);
+  }
+}
+
+export async function getStoredPushToken(): Promise<string | null> {
+  return storage.get(PUSH_TOKEN_KEY);
+}
+
+export async function unregisterPushTokenOnSignOut(): Promise<void> {
+  if (IS_WEB) return;
+  const token = await storage.get(PUSH_TOKEN_KEY);
+  if (!token) return;
   try {
     await api.unregisterPushToken(token);
   } catch {
-    // Best-effort: local toggle still reflects the user's choice.
+    // best-effort
+  } finally {
+    await storage.remove(PUSH_TOKEN_KEY).catch(() => undefined);
   }
 }
 

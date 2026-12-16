@@ -61,7 +61,7 @@ def test_notifications_unread_and_mark_read():
 
 def test_refresh_rotates_and_detects_reuse():
     with TestClient(app) as client:
-        auth = _login(client, "manager", "demo123")
+        auth = _login(client, "manager", "testpass123")
         old_refresh = auth["refresh_token"]
 
         rotated = client.post("/api/v1/auth/refresh", json={"refresh_token": old_refresh})
@@ -81,7 +81,7 @@ def test_refresh_rotates_and_detects_reuse():
 
 def test_refresh_token_cannot_authenticate_as_access():
     with TestClient(app) as client:
-        auth = _login(client, "manager", "demo123")
+        auth = _login(client, "manager", "testpass123")
         r = client.get(
             "/api/v1/auth/me",
             headers={"Authorization": f"Bearer {auth['refresh_token']}"},
@@ -94,7 +94,7 @@ def test_refresh_cookie_flow():
     with TestClient(app) as client:
         login_res = client.post(
             "/api/v1/auth/login",
-            data={"username": "manager", "password": "demo123"},
+            data={"username": "manager", "password": "testpass123"},
         )
         assert login_res.status_code == 200, login_res.text
         set_cookie = login_res.headers.get("set-cookie", "")
@@ -113,8 +113,8 @@ def test_refresh_cookie_flow():
 
 def test_sessions_list_and_logout_all():
     with TestClient(app) as client:
-        first = _login(client, "manager", "demo123")
-        second = _login(client, "manager", "demo123")
+        first = _login(client, "manager", "testpass123")
+        second = _login(client, "manager", "testpass123")
 
         h = {"Authorization": f"Bearer {second['access_token']}"}
         listed = client.get("/api/v1/auth/sessions", headers=h)
@@ -133,7 +133,7 @@ def test_sessions_list_and_logout_all():
 
 def test_logout_revokes_single_session():
     with TestClient(app) as client:
-        auth = _login(client, "manager", "demo123")
+        auth = _login(client, "manager", "testpass123")
         out = client.post("/api/v1/auth/logout", json={"refresh_token": auth["refresh_token"]})
         assert out.status_code == 200, out.text
         again = client.post("/api/v1/auth/refresh", json={"refresh_token": auth["refresh_token"]})
@@ -146,7 +146,7 @@ def test_access_token_lifetime_is_short():
     from app.config import get_settings
 
     with TestClient(app) as client:
-        auth = _login(client, "manager", "demo123")
+        auth = _login(client, "manager", "testpass123")
         cfg = get_settings()
         claims = jwt.decode(auth["access_token"], cfg.jwt_secret, algorithms=[cfg.jwt_algorithm])
         assert claims["type"] == "access"

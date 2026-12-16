@@ -105,8 +105,8 @@ def login(
 @router.post("/refresh")
 def refresh(
     request: Request,
-    body: dict,
     _: None = Depends(rate_limit_auth),
+    body: dict | None = None,
     db: Session = Depends(get_db),
 ):
     """Rotate the refresh token: the old one is retired and a new pair issued.
@@ -175,8 +175,10 @@ def logout(request: Request, body: dict | None = None, db: Session = Depends(get
     if token:
         revoke_by_token(db, token)
     else:
-        payload = decode_token(request.headers.get("Authorization", "").replace("Bearer ", ""))
-        revoke_all(db, int(payload["sub"]), reason="logout")
+        auth = request.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            payload = decode_token(auth.split(" ", 1)[1], expected_type="access")
+            revoke_all(db, int(payload["sub"]), reason="logout")
     return _clear_refresh_cookie(JSONResponse(content={"ok": True}))
 
 

@@ -71,7 +71,7 @@ def set_status(
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
-    if task.assigned_to not in (None, user.id) and user.role.code not in ("ADMIN", "MGMT", "DH", "SUP"):
+    if not _can_manage_task(task, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not your task")
     before = {"status": task.status}
     task.status = body.status
@@ -87,12 +87,29 @@ def set_status(
 ATTACH_KIND = "task-attachments"
 
 
+def _is_manager(user: User) -> bool:
+    return user.role.code in ("ADMIN", "MGMT", "DH", "SUP")
+
+
+def _can_manage_task(task: Task, user: User) -> bool:
+    if task.assigned_to == user.id or task.created_by == user.id:
+        return True
+    if not _is_manager(user):
+        return False
+    # Managers may handle unassigned work; scoped to their department when known.
+    if task.department_id is None or user.employee is None:
+        return True
+    return user.employee.department_id == task.department_id
+
+
 def _can_view_task(task: Task, user: User) -> bool:
-    return (
-        task.assigned_to in (None, user.id)
-        or task.created_by == user.id
-        or user.role.code in ("ADMIN", "MGMT", "DH", "SUP")
-    )
+    if _can_manage_task(task, user):
+        return True
+    if _is_manager(user):
+        if task.department_id is None or user.employee is None:
+            return True
+        return user.employee.department_id == task.department_id
+    return False
 
 
 def _serialize_attachment(a: TaskAttachment) -> dict:

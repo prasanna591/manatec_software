@@ -164,6 +164,8 @@ def ingest_punch(
         punch.processed = True
         punch.processed_at = datetime.now(timezone.utc)
         db.add(punch)
+        db.commit()
+        db.refresh(punch)
     except Exception as exc:  # transient: retry on the next batch run
         punch.error = str(exc)[:200]
         punch.processed = False
