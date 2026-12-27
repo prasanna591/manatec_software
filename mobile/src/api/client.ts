@@ -285,6 +285,9 @@ async function request<T>(path: string, init: RequestInit = {}, isRetry = false,
     await refreshAccessToken();
   }
 
+  const method = (init.method ?? 'GET').toUpperCase();
+  const key = idemKey ?? (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !isRetry ? newIdempotencyKey() : undefined);
+
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(init.headers as Record<string, string> | undefined),
@@ -292,13 +295,14 @@ async function request<T>(path: string, init: RequestInit = {}, isRetry = false,
   // FormData bodies must keep the runtime-generated multipart boundary.
   if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (key) headers['Idempotency-Key'] = key;
 
   const res: Response = await fetchWithTimeout(path, { ...init, headers });
 
   // Reactive fallback for a token revoked server-side before its exp.
   let refreshFailure: 'network' | 'auth' | null = null;
   if (res.status === 401 && !isRetry && refreshToken) {
-    if (await refreshAccessToken()) return request<T>(path, init, true, idempotencyKey);
+    if (await refreshAccessToken()) return request<T>(path, init, true, key);
     refreshFailure = lastRefreshFailure;
   }
 

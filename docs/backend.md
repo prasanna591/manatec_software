@@ -25,7 +25,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8099
 ```
 
-Or from the repo root: `make run` (see root `Makefile`).
+Or from the repo root: `make backend` (see root `Makefile`; other targets: `test`, `migrate`, `openapi`, `seed`).
 
 - On startup the `lifespan` hook (`app/main.py`) calls `seed.init_db()`:
   runs Alembic migrations (dev default), then seeds structural reference data
@@ -34,14 +34,19 @@ Or from the repo root: `make run` (see root `Makefile`).
   No demo users/tasks and no mock ERP sync run at startup. Seeding is **idempotent**.
 - Docs UI: `/docs` (Swagger), `/health`, `/`. **Docs endpoints are disabled
   when `APP_ENV=prod`.**
-- Tests: `python -m pytest` (27 tests across `tests/test_phase1.py`,
-  `tests/test_stores.py`, `tests/test_hr.py`). The suite is slow (real DB +
-  bcrypt); allow >120 s.
+- Tests: `python -m pytest` (32 tests across `tests/test_phase1.py`,
+  `tests/test_hr.py`, `tests/test_hr_features.py`, `tests/test_modules_smoke.py`,
+  `tests/test_self_service.py`, `tests/test_shifts_biometrics.py`,
+  `tests/test_ratelimit.py`, `tests/test_readiness.py`). `conftest.py` creates
+  its own fixture users in a throwaway DB. The suite is slow (real DB + bcrypt);
+  allow >120 s.
 - Key config (`app/config.py`): `access_token_minutes=30`,
-  `refresh_expire_days=14`, `mock_erp_items=54`,
-  `jwt_secret` (env `JWT_SECRET`), `app_env` (`dev`|`staging`|`prod`),
+  `refresh_expire_days=14`, `bootstrap_admin_password` (dev fallback `admin123`),
+  `run_migrations_on_startup` (must stay `false` outside dev), `app_env`
+  (`dev`|`staging`|`prod`), `plant_timezone` (`Asia/Kolkata`),
   `cors_allow_origins`, `force_https`, `max_request_size`,
-  `auth_rate_limit_per_minute`.
+  `auth_rate_limit_per_minute`, `trust_forwarded_for`,
+  `request_timeout_seconds`, `uploads_dir`.
 
 ### Production environment variables
 
@@ -209,21 +214,16 @@ Extra roles not in the FRS table: `STK` (`Inventory:RCE`, `Attendance:RCE`,
 - **Org / auth:** `Department`, `Role`, `Permission`, `Employee`, `User`,
   `RefreshSession`.
 - **ERP / sync:** `ERPObjCache`, `SyncJob`.
-- **Cross-cutting:** `AuditLog`, `Notification`, `Task`, `PushToken`, `Document`,
-  `ChatMessage`, `TaskAttachment`.
-- **Stores / inventory:** `StockBalance`, `StockMovement`, `GoodsReceiptNote`,
-  `MaterialIssue`, `MaterialRequest`, `PurchaseRequisition`, `TransferOrder`,
-  `StockTake`, `InventoryLedger`, `InventoryStock`, `Warehouse`.
-- **Catalogue / BOM:** `Family`, `Product`, `Item`, `ItemSubstitute`,
-  `BomHeader`, `BomLine`.
-- **Procurement:** `Supplier`, `SupplierItem`, `PurchaseOrder`, `PoLine`.
-- **Production:** `ProductionOrder`, `ProdOrderLine`.
-- **Sales:** `Quote`.
-- **HR:** `Attendance`, `LeaveRequest`, `LeaveBalance`.
-- **Gate / visits:** `GuestVisit`, `Visit`, `VisitNote`.
-- **Announcements:** `CompanyNotice`.
-- **Quality:** `Inspection`, `Ncr`.
-- **Machines:** `Machine`, `MachineDowntime`.
+- **Cross-cutting:** `AuditLog`, `Notification`, `Task`, `IdempotencyKey`,
+  `PushToken`, `Document`, `ChatMessage`, `TaskAttachment`.
+- **HR / attendance:** `Shift`, `EmployeeShift`, `BiometricPunch`,
+  `Attendance`, `AttendanceRegularization`, `LeaveRequest`, `LeaveBalance`,
+  `Holiday`, `ExpenseClaim`, `OvertimeRequest`, `HelpdeskTicket`.
+- **Gate / visits / notices:** `GuestVisit`, `Visit`, `VisitNote`,
+  `CompanyNotice`.
+- **Training:** `TrainingSession`, `TrainingFeedbackForm`,
+  `TrainingFeedbackResponse`.
+- **Biometric devices:** `BiometricDevice`.
 
 Conventions: all timestamps are stored **UTC** (`utcnow()` helper in models);
 clients render `Asia/Kolkata`/`en-IN`/INR. `services.as_utc()` normalizes
@@ -264,21 +264,7 @@ Every failure returns:
 
 ---
 
-## 7. ERP integration & admin
-
-### Integration (`routers/integration.py`, `app/erp/`)
-Mirrors an external ERP into the local cache with idempotent sync jobs.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/integration/entities` | `Admin:view` | List syncable ERP entities |
-| POST | `/api/v1/integration/sync` | `Admin:create` | Trigger a sync job |
-| GET | `/api/v1/integration/health` | `Admin:view` | ERP connectivity health |
-| GET | `/api/v1/integration/cache/{entity}` | `Admin:view` | Read cached ERP objects |
-
-`SyncJob` tracks status/timestamps; `ERPObjCache` stores raw objects. Default
-stock sync cadence is 15 min (`sync_interval_minutes`); the mock dataset has 54
-items (`mock_erp_items`).
+## 7. Admin & audit
 
 ### Admin (`routers/admin.py`)
 Org administration: departments, employees, users, roles. Reads/writes are
@@ -340,6 +326,13 @@ high, urgent`.
 | GET | `/api/v1/tasks/my` | authenticated | My tasks (filters: type, status, priority) |
 | GET | `/api/v1/tasks` | `Dashboard:view` | Department/team task board |
 | POST | `/api/v1/tasks/{task_id}/status` | authenticated | Update status/progress |
+| GET | `/api/v1/tasks/{task_id}/attachments` | authenticated (assignee/creator/manager) | List task attachments |
+| POST | `/api/v1/tasks/{task_id}/attachments` | authenticated (assignee/creator/manager) | Upload photo/file (multipart) |
+| GET | `/api/v1/tasks/{task_id}/attachments/{attachment_id}/download` | authenticated (scoped) | Download attachment |
+| DELETE | `/api/v1/tasks/{task_id}/attachments/{attachment_id}` | authenticated (scoped) | Delete attachment |
+
+Task visibility and attachment access are scoped to the assignee, creator, or
+(department-scoped where known) manager — enforced in the handler.
 
 ### Notifications (`routers/notifications.py`)
 | Method | Path | Permission | Purpose |
@@ -368,170 +361,7 @@ plain grant, not role-gated.
 
 ---
 
-## 9. Catalogue, BOM, ATP
-
-### Catalogue (`routers/catalog.py`)
-Master data for products, families, categories, items, suppliers. Ported from
-the legacy `manatec_platform`.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/catalog/families` | `Catalog:view` | Product families |
-| GET | `/api/v1/catalog/categories` | `Catalog:view` | Categories |
-| GET | `/api/v1/catalog/products` | `Catalog:view` | Products |
-| GET | `/api/v1/catalog/products/{product_id}` | `Catalog:view` | Product detail |
-| POST | `/api/v1/catalog/products` | `Catalog:create` | Create product |
-| GET | `/api/v1/catalog/items` | `Catalog:view` | Item master (SKU, UoM, lead time) |
-| GET | `/api/v1/catalog/items/{item_id}` | `Catalog:view` | Item detail |
-| POST | `/api/v1/catalog/items` | `Catalog:create` | Create item |
-| GET | `/api/v1/catalog/suppliers` | `Catalog:view` | Suppliers list |
-| POST | `/api/v1/catalog/suppliers` | `Catalog:create` | Create supplier |
-
-### BOM (`routers/bom.py`, `app/bom_service.py`)
-Multi-level bills of materials with revisions.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/bom/products` | `BOM:view` | Products with BOMs |
-| GET | `/api/v1/bom/products/{product_id}` | `BOM:view` | Active BOM header + lines |
-| GET | `/api/v1/bom/products/{product_id}/explode` | `BOM:view` | Explode to leaf components |
-| POST | `/api/v1/bom/products/{product_id}/lines` | `BOM:edit` | Add a BOM line |
-| DELETE | `/api/v1/bom/lines/{line_id}` | `BOM:edit` | Remove a line |
-| POST | `/api/v1/bom/products/{product_id}/revisions` | `BOM:create` | Create a new revision |
-| POST | `/api/v1/bom/revisions/{header_id}/activate` | `BOM:approve` | Activate a revision |
-
-### ATP — Available-to-Promise (`routers/atp.py`, `app/atp_service.py`)
-Both endpoints are gated by `BOM:view`.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/atp/buildable` | `BOM:view` | How many of a product are buildable now |
-| POST | `/api/v1/atp/what-if` | `BOM:view` | What-if availability for qty + date |
-
----
-
-## 10. Stores & inventory
-
-### Stores (`routers/stores.py`, `app/stores_service.py`)
-Goods receipt, issue, transfer, material requests, stock takes.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/stores/warehouses` | `Inventory:view` | Warehouse list |
-| GET | `/api/v1/stores/stock` | `Inventory:view` | Stock balances |
-| GET | `/api/v1/stores/transactions` | `Inventory:view` | Transaction log |
-| GET | `/api/v1/stores/summary` | `Inventory:view` | Stores KPIs |
-| GET | `/api/v1/stores/grn` | `Inventory:view` | Goods receipt notes |
-| POST | `/api/v1/stores/grn` | `Inventory:create` | Create GRN |
-| GET | `/api/v1/stores/issues` | `Inventory:view` | Material issues |
-| POST | `/api/v1/stores/issues` | `Inventory:create` | Create issue |
-| GET | `/api/v1/stores/material-requests` | `MaterialReq:view` | Material requests |
-| POST | `/api/v1/stores/material-requests` | `MaterialReq:create` | Raise material request |
-| POST | `/api/v1/stores/material-requests/{req_id}/fulfil` | `MaterialReq:edit` | Fulfil → stock out |
-| POST | `/api/v1/stores/material-requests/{req_id}/cancel` | `MaterialReq:edit` | Cancel |
-| GET | `/api/v1/stores/transfers` | `Inventory:view` | Transfer orders |
-| POST | `/api/v1/stores/transfers` | `Inventory:create` | Create transfer |
-| GET | `/api/v1/stores/stock-takes` | `Inventory:view` | Stock takes |
-| POST | `/api/v1/stores/stock-takes` | `Inventory:create` | Create stock take |
-| POST | `/api/v1/stores/stock-takes/{take_id}/count` | `Inventory:edit` | Record count |
-| POST | `/api/v1/stores/stock-takes/{take_id}/reconcile` | `Inventory:edit` | Reconcile → adjustments |
-
-### Inventory (`routers/inventory.py`)
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/inventory/stock` | `Inventory:view` | Stock balances |
-| GET | `/api/v1/inventory/stock/{ref}` | `Inventory:view` | Balance detail + movements |
-| POST | `/api/v1/inventory/movement` | `Inventory:edit` | Post a stock movement |
-| GET | `/api/v1/inventory/ledger` | `Inventory:view` | Inventory ledger |
-
-**Stock math:** posted GRNs/issues/transfers/movements/reconciliations write
-`StockMovement` + `InventoryLedger` rows and update `InventoryStock`/
-`StockBalance` transactionally; negative stock is guarded.
-
----
-
-## 11. Procurement, imports, analyzer
-
-### Procurement (`routers/procurement.py`, `app/procurement_service.py`)
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| POST | `/api/v1/procurement/buy-list` | `Purchase:view` | Build a buy list from shortages |
-| GET | `/api/v1/procurement/purchase-orders` | `Purchase:view` | Purchase orders |
-| GET | `/api/v1/procurement/purchase-orders/{po_id}` | `Purchase:view` | PO detail + lines |
-| POST | `/api/v1/procurement/purchase-orders` | `Purchase:create` | Create PO |
-| POST | `/api/v1/procurement/purchase-orders/{po_id}/issue` | `Purchase:approve` | Issue/approve PO |
-| POST | `/api/v1/procurement/purchase-orders/{po_id}/receive` | `Purchase:edit` | Receive against PO |
-| POST | `/api/v1/procurement/purchase-orders/{po_id}/cancel` | `Purchase:edit` | Cancel PO |
-| GET | `/api/v1/procurement/purchase-requisitions` | `PurchaseReq:view` | Purchase requisitions |
-| GET | `/api/v1/procurement/purchase-requisitions/{pr_id}` | `PurchaseReq:view` | PR detail |
-| POST | `/api/v1/procurement/purchase-requisitions/{pr_id}/submit` | `PurchaseReq:create` | Submit PR |
-| POST | `/api/v1/procurement/purchase-requisitions/{pr_id}/approve` | `PurchaseReq:approve` | Approve PR |
-| POST | `/api/v1/procurement/purchase-requisitions/{pr_id}/create-po` | `Purchase:create` | Convert PR → PO |
-
-### Imports (`routers/imports.py`, `app/csv_upload.py`)
-Bulk ingest with validation (pandas + openpyxl/xlsxwriter). Note the routes are
-singular (`/import/…`), not `/imports/…`.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| POST | `/api/v1/import/bom` | `Catalog:create` | Import BOMs |
-| POST | `/api/v1/import/inventory` | `Inventory:create` | Import opening inventory |
-
-### Analyzer (`routers/analyzer.py`, `app/analyzer_service.py`)
-Quoted-part analysis: parses an uploaded part list / drawing and matches
-catalogue. Gated by the **`Reports`** module.
-
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| POST | `/api/v1/analyzer/analyze` | `Reports:view` | Analyze a quote part list |
-| POST | `/api/v1/analyzer/export` | `Reports:export` | Export analysis results |
-
----
-
-## 12. Production, quotes, quality, machines
-
-### Production (`routers/production.py`, `app/production_service.py`)
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/production/orders` | `Production:view` | Production orders |
-| GET | `/api/v1/production/orders/{order_id}` | `Production:view` | Order + operations |
-| GET | `/api/v1/production/orders/{order_id}/transitions` | `Production:view` | Allowed next statuses |
-| POST | `/api/v1/production/orders` | `Production:create` | Create production order |
-| POST | `/api/v1/production/orders/{order_id}/release` | `Production:edit` | Release to floor |
-| POST | `/api/v1/production/orders/{order_id}/issue-material` | `Production:edit` | Issue material to order |
-| POST | `/api/v1/production/orders/{order_id}/status` | `Production:edit` | Advance status |
-
-### Quotes (`routers/quotes.py`, `app/quote_service.py`)
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/quotes` | `Quotations:view` | Quotations |
-| POST | `/api/v1/quotes` | `Quotations:create` | Create quote |
-| POST | `/api/v1/quotes/{quote_id}/confirm` | `Quotations:approve` | Confirm/approve |
-
-### Quality (`routers/quality.py`)
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/quality/summary` | `Quality:view` | Quality KPIs |
-| GET | `/api/v1/quality/inspections` | `Quality:view` | Inspections |
-| POST | `/api/v1/quality/inspections` | `Quality:create` | Create inspection |
-| POST | `/api/v1/quality/inspections/{insp_id}/submit` | `Quality:edit` | Submit result |
-| GET | `/api/v1/quality/ncrs` | `Quality:view` | Non-conformance reports |
-| POST | `/api/v1/quality/ncrs` | `Quality:create` | Raise NCR |
-| GET | `/api/v1/quality/ncrs/{ncr_id}` | `Quality:view` | NCR detail |
-| POST | `/api/v1/quality/ncrs/{ncr_id}/stage` | `Quality:edit` | Advance NCR stage |
-
-### Machines (`routers/machines.py`)
-| Method | Path | Permission | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/machines` | `Machines:view` | Machine register |
-| GET | `/api/v1/machines/work-centers` | `Machines:view` | Work centers |
-| GET | `/api/v1/machines/summary` | `Machines:view` | Shop KPIs |
-| GET | `/api/v1/machines/downtime` | `Machines:view` | Downtime log |
-| POST | `/api/v1/machines` | `Machines:create` | Add machine |
-| POST | `/api/v1/machines/{machine_id}/status` | `Machines:edit` | Set status |
-| POST | `/api/v1/machines/{machine_id}/job` | `Machines:edit` | Assign/start job |
-| POST | `/api/v1/machines/{machine_id}/downtime` | `Machines:create` | Log downtime |
-| POST | `/api/v1/machines/downtime/{stop_id}/resolve` | `Machines:edit` | Resolve downtime |
+## 9. Biometric devices
 
 ### Biometric Devices (`routers/biometrics.py`, `app/shift_service.py`)
 Biometric punch ingestion from terminals (e.g. X2008 serial NCD8242102606)
@@ -564,7 +394,60 @@ Legacy status mapping:
 
 ---
 
-## 13. HR, guests, visits
+## 10. Shifts
+
+### Shifts (`routers/shifts.py`)
+Shift definitions and employee assignments; `GET /shifts/me` is the caller's
+upcoming schedule with holiday flags. Shift windows are plant-local `HH:MM`
+(`PLANT_TIMEZONE`, default `Asia/Kolkata`); night shifts map punches after
+midnight to the previous work date.
+
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/shifts` | `Employees:view` | List shift definitions |
+| POST | `/api/v1/shifts` | `Employees:create` | Create shift |
+| PUT | `/api/v1/shifts/{shift_id}` | `Employees:edit` | Update shift |
+| DELETE | `/api/v1/shifts/{shift_id}` | `Admin:delete` | Delete shift |
+| GET | `/api/v1/shifts/assignments` | `Employees:view` | Employee shift assignments |
+| POST | `/api/v1/shifts/assignments` | `Employees:create` | Assign employee to shift |
+| GET | `/api/v1/shifts/me` | authenticated | My schedule (`?days=`, default 14) |
+| GET | `/api/v1/shifts/{shift_id}` | `Employees:view` | Shift detail |
+| GET | `/api/v1/shifts/effective/{employee_id}` | `Employees:view` | Effective shift for an employee |
+
+## 11. Common app: push, documents, chat
+
+All endpoints require an authenticated user; ownership/scoping is enforced in
+the handlers.
+
+### Push tokens (`routers/push.py`)
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| POST | `/api/v1/push/token` | authenticated | Register an Expo push token (user-scoped; blocks token hijack across users) |
+| DELETE | `/api/v1/push/token` | authenticated | Revoke a push token (sign-out / toggle off) |
+
+`services.notify()` sends best-effort Expo push to the recipient's registered
+tokens after writing the in-app notification.
+
+### Documents vault (`routers/documents.py`)
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/documents` | authenticated | List documents (optional `?category=`) |
+| POST | `/api/v1/documents` | authenticated | Upload (multipart: file, title, category, is_public) |
+| GET | `/api/v1/documents/{document_id}/download` | authenticated | Stream document file |
+| DELETE | `/api/v1/documents/{document_id}` | authenticated | Delete document |
+
+Files are stored under `UPLOADS_DIR` (default `uploads/`) via `app/uploads.py`.
+
+### Team chat (`routers/chat.py`)
+| Method | Path | Permission | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/chat/conversations` | authenticated | Conversations (latest message + unread count) |
+| GET | `/api/v1/chat/conversations/{user_id}/messages` | authenticated | Thread with another active user (marks read) |
+| POST | `/api/v1/chat/messages` | authenticated | Send a direct message (`recipient_id`, `body`) |
+
+---
+
+## 12. HR, guests, visits
 
 ### Attendance (`routers/attendance.py`)
 All endpoints require only an authenticated user; the roster additionally checks
@@ -707,38 +590,35 @@ Feedback response fields: `form_id`, `session_id`, `employee_id`, `answers`
 
 ---
 
-## 14. Workflows & status transitions
+## 13. Workflows & status transitions
 
-- **Purchase requisition:** draft → submitted → approved → converted (PO).
-- **Purchase order:** draft → issued → received; cancellable before receipt.
-- **Production order:** planned → released → in-progress (`issue-material`,
-  `status`) → completed. Allowed transitions exposed at
-  `/production/orders/{id}/transitions`.
-- **Material request:** raised → fulfilled (stock out) or cancelled.
-- **Stock takes:** created → counted → reconciled (writes adjustments).
-- **Stock documents (GRN/issue/transfer/movement):** created → stock-affecting;
-  guarded against negative stock.
-- **Quote:** created → confirmed.
-- **Inspection:** created → submitted; failure can spawn an **NCR** → staged.
-- **Leave:** applied → approved / rejected.
-- **Visit:** raised → status/location/notes → closed (host `edit` or management `approve`).
+- **Leave:** applied → approved / rejected (working days only; Sundays and
+  holidays excluded from the count). Cancelling twice returns 409.
+- **Regularization:** raised (pending) → approved / rejected; approval writes
+  the fixed attendance row.
+- **Expense / overtime / helpdesk:** raised (pending) → approved/rejected or
+  resolved → closed; overtime approval folds minutes into attendance OT.
+- **Visit:** raised → status/location/notes → closed (host `edit` or management
+  `approve`).
 - **Guest:** registered → admitted → checked out / cancelled.
+- **Training:** session scheduled → completed/cancelled; feedback form
+  published → attendees submit responses.
 
-## 15. Domain services
+## 14. Domain services
 
-- `services.py` — shared helpers: `notify`, `audit`, `as_utc`, serializers.
-- `procurement_service.py` — buy list, shortage→PO, PR→PO conversion.
-- `production_service.py` — operation sequencing, status transitions, WIP.
-- `quote_service.py` — quote line pricing/rollup, confirm.
-- `stores_service.py` — GRN/issue/transfer/stock-take posting, stock movement math.
-- `atp_service.py` — buildable quantity and what-if projection.
-- `bom_service.py` — multi-level explode, revisions, cost rollup.
-- `leadtime.py` — effective lead-time calculations (purchase + production).
-- `analyzer_service.py` — quoted-part parsing/matching.
-- `csv_upload.py` — CSV/XLSX parsing + validation for imports/admin onboarding.
-- `erp/` — external ERP adapter + mock dataset (`mock_erp_items=54`).
+- `services.py` — shared helpers: `notify` (with best-effort Expo push),
+  `audit`, `as_utc`, `require_version`, idempotency check/store.
+- `sessions.py` — refresh-token rotation, revocation, reuse detection.
+- `security.py` — bcrypt, JWT, `requires(module, action)` RBAC.
+- `self_service.py`, `workflows.py`, `shift_service.py` — HR/attendance/shift
+  domain logic.
+- `uploads.py` — multipart upload validation for documents/task attachments.
+- `push.py` — Expo push delivery (best-effort).
+- `csv_upload.py` — CSV/XLSX parsing for the admin employee import.
+- `erp/` — mock ERP adapter + sync jobs (`mock_erp.py`, `sync.py`); available
+  for integration but not run at startup.
 
-## 16. Known gaps / quirks
+## 15. Known gaps / quirks
 
 - **SQLite datetimes are naive**; run values through `as_utc()` before comparing
   to `utcnow()`.
@@ -749,8 +629,6 @@ Feedback response fields: `form_id`, `session_id`, `employee_id`, `answers`
 - Some routers raise plain `HTTPException` (auto-wrapped) rather than `ApiError`;
   extras like `required_permission`/`current` appear only where `ApiError` is used.
 - `ADMIN` role bypasses RBAC entirely and is **not** the FRS `MGMT` role.
-- Import routes are singular (`/api/v1/import/bom`, `/api/v1/import/inventory`),
-  not `/imports/…`.
 - No demo accounts/tasks are seeded at runtime. For a fresh non-dev DB set a
   strong `BOOTSTRAP_ADMIN_PASSWORD`, `JWT_SECRET`, and PostgreSQL `DATABASE_URL`; keep a
   real `JWT_SECRET` plus a tightened `CORS_ALLOW_ORIGINS`.

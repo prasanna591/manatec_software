@@ -72,6 +72,12 @@ export default function HolidaysScreen() {
     [query.data],
   );
   const today = todayIso();
+  // keep derived state hooks above any early return
+  const visibleHolidays = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return holidays;
+    return holidays.filter((h) => `${h.name} ${h.kind} ${h.note ?? ''} ${h.date}`.toLowerCase().includes(q));
+  }, [holidays, search]);
 
   const refresh = useCallback(() => void query.refetch(), [query.refetch]);
   useRefreshOnFocus(refresh);
@@ -100,11 +106,6 @@ export default function HolidaysScreen() {
 
   const upcoming = holidays.filter((h) => h.date >= today);
   const next = upcoming[0] ?? null;
-  const visibleHolidays = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return holidays;
-    return holidays.filter((h) => `${h.name} ${h.kind} ${h.note ?? ''} ${h.date}`.toLowerCase().includes(q));
-  }, [holidays, search]);
 
   let lastMonth = '';
 

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from .models import AuditLog, IdempotencyKey, Notification, User
+from .models import AuditLog, IdempotencyKey, Notification, User, utcnow
 
 
 def as_utc(dt: datetime | None) -> datetime | None:

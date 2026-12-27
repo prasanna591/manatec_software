@@ -20,11 +20,15 @@ clients render `Asia/Kolkata`, `en-IN`, INR (`₹1,23,456`).
 
 ## 1. Product requirements (what v1 is / is not)
 
-v1 is a plant-operations companion: tasks, attendance, leave, visits/gate,
-notices, catalogue, inventory, material requests, procurement, production
-tracking, quality/NCR, machine shop, quotations. Out of v1 (acknowledged,
-not forgotten): accounting/invoices/payments, sales orders (see §4),
-continuous GPS tracking, advanced analytics. Never add UI for an entity
+v1 (delivered) is an employee companion + management dashboard: tasks,
+attendance/regularization, leave, shifts, holidays, visits/gate, guests,
+notices, expenses, overtime, helpdesk, directory, training feedback,
+documents vault, team chat, push notifications, English/Tamil UI. Out of v1
+(acknowledged, not forgotten): accounting/invoices/payments, sales orders,
+continuous GPS tracking, advanced analytics, and the earlier
+catalogue/inventory/material-requests/procurement/production/quality/machine/
+quotation modules (removed from the companion scope; backend routers for them
+do not exist). Never add UI for an entity
 whose backend workflow, permissions, and audit trail are undefined —
 spec-first, then API, then UI.
 
@@ -67,8 +71,10 @@ spec-first, then API, then UI.
   retry) is `[DONE]` in `mobile/src/api/client.ts` (`refreshInFlight`) and
   now also in `dashboard/src/api/client.ts` — keep this invariant in any rewrite.
   Refresh tokens are `type: "refresh"` and are rejected as access tokens.
-- Sign-out clears SecureStore/localStorage. Demo accounts (`admin/admin123`
-  etc.) render only under `__DEV__` `[DONE]` — and `seed_demo` is enforced
+- Sign-out clears SecureStore/localStorage, the persisted React Query cache,
+  and unregisters the push token `[DONE]`. No demo accounts exist: runtime
+  bootstrap (`seed.init_db`) creates structural reference data plus the
+  bootstrap admin only; tests create their own fixture users in a throwaway DB.
   false in staging/prod via `app_env` validation in `config.py` `[DONE]`.
 - **JWT_SECRET** must be set to a strong, unique value in staging/prod — the
   dev default `dev-secret-change-me` is rejected at startup in non-dev
@@ -227,8 +233,8 @@ spec-first, then API, then UI.
 
 ## 11. Security & privacy specifics
 
-- **Environment gating**: `APP_ENV` = `dev` | `staging` | `prod`. Demo data
-  (`seed_demo`) is refused in non-dev. `JWT_SECRET` default `dev-secret-change-me`
+- **Environment gating**: `APP_ENV` = `dev` | `staging` | `prod`. No demo data
+  is seeded in any environment. `JWT_SECRET` default `dev-secret-change-me`
   is rejected in staging/prod. SQLite is refused in prod (Postgres required)
   `[DONE]` — `config.py` `_enforce_production_security`.
 - **HTTPS everywhere**: `FORCE_HTTPS=true` required in production; HSTS
@@ -288,9 +294,10 @@ spec-first, then API, then UI.
 - Production environment variables required:
   `APP_ENV=prod`, `JWT_SECRET` (strong, unique), `DATABASE_URL` (PostgreSQL),
   `CORS_ALLOW_ORIGINS` (explicit HTTPS origins), `FORCE_HTTPS=true`,
-  `SEED_DEMO=false`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`,
-  `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE`, `MAX_REQUEST_SIZE`,
-  `AUTH_RATE_LIMIT_PER_MINUTE` `[DONE]` — `config.py` validates all.
+  `BOOTSTRAP_ADMIN_PASSWORD` (first admin on a fresh non-dev DB),
+  `RUN_MIGRATIONS_ON_STARTUP=false`, `MAX_REQUEST_SIZE`,
+  `AUTH_RATE_LIMIT_PER_MINUTE`, `TRUST_FORWARDED_FOR`,
+  `REQUEST_TIMEOUT_SECONDS`, `UPLOADS_DIR` — `config.py` validates all.
 
 ## 14. Phased roadmap (execute in order, no skipping)
 

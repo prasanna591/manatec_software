@@ -271,12 +271,15 @@ server, so a stale cache can never widen what a role is *allowed* to do.
 
 | Call | Server call | Local effect |
 | --- | --- | --- |
-| `signOut()` | `POST /auth/logout` (best-effort) | clear tokens + profile, `user=null`, `offline=false` |
-| `signOutAll()` | `POST /auth/logout-all` (best-effort) | same, revokes every device |
-| `invalidate()` | none | same (used on 401) |
+| `signOut()` | `DELETE /push/token` + `POST /auth/logout` (best-effort, parallel) | unregister push token; clear tokens, profile, biometric keys, push-token storage key, query cache (memory + disk), unread badge |
+| `signOutAll()` | `DELETE /push/token` + `POST /auth/logout-all` (best-effort) | same, revokes every device |
+| `invalidate()` | `DELETE /push/token` (best-effort) | same as `signOut` (used on 401) |
 
-`api.logout` (`client.ts:344`) swallows network errors — a failed revocation must never
-block local sign-out.
+Sign-out never blocks on the server: revocation calls run via `Promise.allSettled`
+while `clearSession()` wipes local state immediately. `api.logout` swallows network
+errors, and the persisted React Query cache (`manatec.query-cache` via
+`asyncPersister.removeClient()`) plus the stored push token are always removed, so
+shared-device users can never see the previous session's data.
 
 ---
 
@@ -286,16 +289,18 @@ The server is the source of truth. Grants are `Module:action` strings returned w
 session; the app **never** gates on `user.role` (`auth/permissions.ts:61`).
 
 - `Action` = `view | create | edit | approve | export | delete`.
-- `MODULES` mirrors the backend seed list (Home, Dashboard, Production, Machines,
-  Inventory, MaterialReq, Purchase, PurchaseReq, Quality, Quotations, Attendance,
-  Notifications, Catalog, Visits, BuyerTracking, Guests, …).
+- `MODULES` (`auth/permissions.ts`) mirrors the backend seed list: Home, Dashboard,
+  Orders, Orders.Intel, Planning, Logistics, Engineering, Customers, Employees,
+  Attendance, Holidays, Expenses, Overtime, Helpdesk, Directory, Approvals,
+  Notifications, Reports, Admin, Analytics, Robots, Visits, BuyerTracking, Guests.
 - Helpers: `can(user, module, action)`, `canGrant(user, "Module:action")`,
   `hasModule(user, module)`, `anyAction(user, module)`.
 - `useAuth()` exposes `can`, `hasModule`, `canAny` bound to the current user.
 
 UI behaviour: a screen without `Module:view` renders `AccessDenied`; mutating controls
-are hidden/disabled without the matching action; the Work stack only mounts routes the
-role can reach (`RootNavigator.tsx:157`). The server still enforces every call, so the UI
+are hidden/disabled without the matching action; each tab stack only mounts service
+routes the role can reach (`TabStack` filters `SERVICES` by `can(service.perm, 'view')`,
+`RootNavigator.tsx:131`). The server still enforces every call, so the UI
 can never claim a right the API would deny (and a `403` names the missing grant via
 `ApiError.requiredPermission`).
 
@@ -409,29 +414,30 @@ so any screen that loads notifications can feed the Alerts tab badge without pro
    behind the notch).
 4. **Main tabs** — authenticated: `NavigationContainer` + `MainTabs`.
 
-### Bottom tabs (5)
+### Bottom tabs (4)
 
-| Tab | Title | Screen |
+There is no Work tab — services are distributed across the tab stacks
+(`mobile/src/navigation/services.ts`):
+
+| Tab | Root screen | Service sub-screens (permission-gated) |
 | --- | --- | --- |
-| Home | `Home` | `HomeScreen` |
-| Tasks | `My Tasks` | `TasksScreen` |
-| Work | `Work` (no header) | `ServicesStack` (hub + modules) |
-| Alerts | `Alerts` | `NotificationsScreen` (unread badge) |
-| Profile | `Profile` | `ProfileScreen` |
+| Home | `HomeScreen` | Attendance, Leave, Shifts, Holidays, Visits |
+| Tasks | `TasksScreen` | TrainingFeedback |
+| Alerts | `NotificationsScreen` (unread badge) | Notices, Helpdesk, Chat |
+| Profile | `ProfileScreen` | Expenses, Overtime, Directory, Guests, Documents |
 
-### Work stack
-
-`ServicesStack` (`RootNavigator.tsx:155`) mounts the hub (`WorkIndex` → `ServicesScreen`)
-plus one sub-screen per module, filtered by the role's `view` grant at build time
-(`SERVICE_ROUTES` map, `RootNavigator.tsx:64`). `ServicesScreen` groups the visible
-modules into "For everyone", "Gate & security", and "Your department".
+Each tab is a native stack (`TabStack`): the root screen plus its service screens,
+mounted only when the role holds the matching `view` grant. `ServicesScreen` exists as
+a grouped launcher but the primary navigation is the 4-tab layout; on wide web builds
+`WebShell` hosts the same screens flat.
 
 ### Deep links
 
-Prefixes: `manatec://` and `https://manatec.app` (`RootNavigator.tsx:260`). Paths:
-`home`, `tasks`, `work`, `work/{attendance,leave,visits,guests,notices,catalog,inventory,
-procurement,production,quality,machines,material-requests,quotes}`, `notifications`,
-`profile`. Login is intentionally **not** deep-linkable — the login screen renders outside
+Prefixes: `manatec://` and `https://manatec.app` (`linking` in `RootNavigator.tsx`).
+Native paths: `home`, `tasks`, `notifications`, `profile`, `chat`, `documents`, and
+`work/{attendance,leave,shifts,holidays,visits,training-feedback,notices,helpdesk,
+expenses,overtime,directory,guests}`. (Wide-web builds use a flat `webLinking` map.)
+Login is intentionally **not** deep-linkable — the login screen renders outside
 `NavigationContainer`, so `manatec://login` lands on whatever the session already shows.
 `linking` owns URL handling; no second raw `Linking` listener is registered (it would
 duplicate navigation and leak).
@@ -502,6 +508,8 @@ task photo/attachments are handled inside `TasksScreen.tsx`. Removed from scope:
 | `theme.test.ts` | formatters, IST normalisation, colour helpers |
 | `config.test.ts` | `hostFromUri` / `resolveApiBase` (mocks `expo-constants` `hostUri`) |
 | `profileCache.test.ts` | profile cache read/write/clear (mocks AsyncStorage) |
+| `client401.test.ts` | 401 → refresh → replay, dead-token drop-to-login |
+| `session.test.ts` | error classification (`auth/session.ts`) |
 
 Run:
 
